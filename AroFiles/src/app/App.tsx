@@ -598,7 +598,11 @@ function AppContent() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35 }}
-            className="mx-auto max-w-7xl px-4 pb-14 pt-6 sm:px-6 sm:pb-16 sm:pt-9"
+            className={`mx-auto max-w-7xl px-4 sm:px-6 ${
+              activeCategory === 'ROBUX'
+                ? 'flex min-h-[calc(100svh-4rem)] flex-col justify-center pb-14 pt-9 sm:pb-16 sm:pt-12 lg:pb-[clamp(4rem,8svh,7rem)] lg:pt-[clamp(3.5rem,7svh,6rem)]'
+                : 'pb-14 pt-6 sm:pb-16 sm:pt-9'
+            }`}
             style={{
               '--catalog-accent': catalog.accent,
               '--catalog-edge': catalog.edge,
