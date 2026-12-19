@@ -1,5 +1,9 @@
 {
-  "description": "Discover a Roblox shop offering categories for Robux, in-game currencies, accounts, and limited items, catering to gamers seeking valuable resources.",
+  "title": "AroStall | The Aro Marketplace",
+  "description": "Browse Robux, in-game items, accounts, and Limiteds on AroStall. Every item. One stall.",
+  "openGraph": {
+    "image": "https://arostall.xyz/arostall-share.png"
+  },
   "robots": {
     "index": false
   },

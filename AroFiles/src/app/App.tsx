@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo, type CSSProperties } from 'react';
 import { supabase } from '../lib/supabase';
 import logoImg from '../imports/ChatGPT_Image_Jul_2__2026__02_14_30_AM.png';
-import ogImg from '../imports/ChatGPT_Image_Jul_3__2026__12_30_52_AM.png';
 import marketplaceImage from '../imports/roblox-marketplace-silver.png';
 import { AuthProvider } from '../contexts/AuthContext';
 import { CurrencyProvider } from '../contexts/CurrencyContext';
@@ -163,25 +162,13 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    document.title = isPrimePage ? 'Prime verification | AroStall' : isReviewsPage ? 'Player reviews | AroStall' : 'AroStall | One-stop Roblox Market';
+    document.title = isPrimePage ? 'Prime verification | AroStall' : isReviewsPage ? 'Player reviews | AroStall' : 'AroStall | The Aro Marketplace';
   }, [isReviewsPage, isPrimePage]);
 
   useEffect(() => {
     let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
     if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
     link.href = logoImg;
-    const setMeta = (prop: string, content: string, attr = 'property') => {
-      let el = document.querySelector<HTMLMetaElement>(`meta[${attr}="${prop}"]`);
-      if (!el) { el = document.createElement('meta'); el.setAttribute(attr, prop); document.head.appendChild(el); }
-      el.setAttribute('content', content);
-    };
-    setMeta('og:title', 'AroStall — All-in-One Roblox Shop');
-    setMeta('og:description', 'Browse Robux, Limiteds, Accounts and in-game items on AroStall.');
-    setMeta('og:image', ogImg);
-    setMeta('og:url', 'https://arostall.xyz');
-    setMeta('twitter:card', 'summary_large_image', 'name');
-    setMeta('twitter:title', 'AroStall — All-in-One Roblox Shop', 'name');
-    setMeta('twitter:image', ogImg, 'name');
   }, []);
 
   const filteredProducts = useMemo(() => {
