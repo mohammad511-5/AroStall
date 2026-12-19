@@ -1,11 +1,12 @@
 import { useState, useRef, useCallback } from 'react';
 import { ShoppingCart, Coins, X, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { useLang } from '../../contexts/LanguageContext';
+import { storefrontCopy as t } from '../storefrontCopy';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import robuxIcon from '../../imports/ea98f8c6c438d2d8136a6751282a153c6b28b892.png';
 import type { Product } from '../App';
+import { CategoryArtwork } from './CategoryArtwork';
 
 interface RobuxSelectorProps {
   onAddToCart: (product: Product) => void;
@@ -14,7 +15,6 @@ interface RobuxSelectorProps {
 export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
   const [robuxAmount, setRobuxAmount] = useState(1000);
   const [showWarning, setShowWarning] = useState(false);
-  const { t } = useLang();
   const { currency } = useCurrency();
   const { settings } = useSettings();
   const rateBdt = Number(settings.robux_rate_bdt) || 850;
@@ -76,18 +76,22 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
         transition={{ duration: 0.5, type: "spring", stiffness: 100 }}
         className="max-w-3xl mx-auto"
       >
-        <div className="bg-black rounded-2xl p-8 border border-yellow-500/40 shadow-2xl shadow-yellow-500/10">
+        <div className="rounded-3xl border border-white/10 bg-gradient-to-b from-neutral-900 to-neutral-950 p-4 shadow-lg shadow-black/25 sm:p-8 forced-colors:border-[CanvasText]">
           <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-yellow-400 to-yellow-600 rounded-full mb-4 shadow-lg shadow-yellow-500/40">
-              <Coins className="w-8 h-8 text-black" />
+            <div className="mb-4 inline-flex size-14 items-center justify-center rounded-2xl border border-white/15 bg-neutral-800">
+              <CategoryArtwork
+                category="ROBUX"
+                className="size-9 object-contain"
+                fallback={<Coins aria-hidden="true" className="size-7 text-amber-300" />}
+              />
             </div>
-            <h2 className="text-3xl font-bold text-white mb-2">{t.selectRobux}</h2>
-            <p className="text-yellow-400/70">{t.selectRobuxSub}</p>
+            <h1 className="text-3xl font-bold text-white mb-2">{t.selectRobux}</h1>
+            <p className="text-stone-300">{t.selectRobuxSub}</p>
           </div>
 
           <div className="space-y-8">
             {/* Display Section */}
-            <div className="bg-white/5 rounded-xl p-6 border border-yellow-500/20">
+            <div className="rounded-2xl border border-white/10 bg-neutral-950 p-4 sm:p-6">
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <p className="text-white/60 text-sm mb-1">{t.robuxAmount}</p>
@@ -120,7 +124,7 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
                   </AnimatePresence>
                 </div>
               </div>
-              <div className="bg-yellow-500/10 rounded-lg px-4 py-2 border border-yellow-500/30">
+              <div className="rounded-lg border border-white/10 bg-neutral-900 px-4 py-2">
                 <p className="text-yellow-300 text-sm text-center">{currency === 'USD' ? `Rate: $${rateUsd} per 1,000 Robux` : `Rate: ৳${rateBdt} per 1,000 Robux`}</p>
               </div>
             </div>
@@ -241,7 +245,7 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
                   const value = Number(e.target.value);
                   if (value >= 100 && value <= 5000) setRobuxAmount(value);
                 }}
-                className="w-full bg-white/5 border border-yellow-500/30 rounded-lg px-4 py-3 text-white text-lg focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/30 transition-all"
+                className="w-full rounded-lg border border-white/15 bg-white/5 px-4 py-3 text-lg text-white transition-colors focus:border-amber-400/65"
                 min={100}
                 max={5000}
                 placeholder="Enter Robux amount"
@@ -256,7 +260,7 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
                   onClick={() => setRobuxAmount(amount)}
                   className={`py-3 rounded-lg font-semibold transition-all border ${
                     robuxAmount === amount
-                      ? 'bg-yellow-500 text-black border-yellow-400 shadow-lg shadow-yellow-500/30'
+                      ? 'border-amber-400/55 bg-neutral-800 text-amber-200'
                       : 'bg-white/5 text-white/70 border-white/10 hover:border-yellow-500/50 hover:text-yellow-400'
                   }`}
                 >
@@ -269,9 +273,9 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
               onClick={handleAddToCart}
-              className="w-full bg-gradient-to-r from-yellow-400 to-yellow-600 hover:from-yellow-300 hover:to-yellow-500 text-black py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-3 transition-colors shadow-xl shadow-yellow-500/30"
+              className="flex w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-neutral-800 py-4 text-lg font-bold text-white transition-colors hover:border-amber-400/55 hover:bg-neutral-700"
             >
-              <ShoppingCart className="w-6 h-6" />
+              <ShoppingCart className="size-6 text-amber-300" />
               {t.addToCart} — {currency === 'USD' ? `$${price.toFixed(2)}` : `৳${price.toLocaleString()}`}
             </motion.button>
           </div>

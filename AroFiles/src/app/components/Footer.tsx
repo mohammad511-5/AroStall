@@ -1,8 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import { Star, Send, ChevronDown, ChevronUp, MessageSquarePlus, Shield, Zap, Package, Tag, ArrowRight, ExternalLink } from 'lucide-react';
+import { Star, Send, ChevronDown, ChevronUp, MessageSquarePlus, ShoppingBag, Zap, Package, Tag, ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Link, useOutletContext } from 'react-router';
 import { supabase } from '../../lib/supabase';
 import { useSettings } from '../../contexts/SettingsContext';
+import { useAuth } from '../../contexts/AuthContext';
+import logoImg from '../../imports/ChatGPT_Image_Jul_2__2026__02_14_30_AM.png';
+import { DiscordLogo } from './DiscordLogo';
 
 interface Review {
   id: string;
@@ -12,35 +16,27 @@ interface Review {
   created_at: string;
 }
 
-const MOCK_REVIEWS: Review[] = [
-  { id: 'm1', name: 'xBlazeFire', rating: 5, content: 'Got my Robux in under 5 minutes. Most trusted shop out there fr 🔥', created_at: '2026-08-10T10:00:00Z' },
-  { id: 'm2', name: 'LimitedKing99', rating: 5, content: 'Bought a Royal Crown limited here. Super smooth, legit seller. 10/10 would buy again!', created_at: '2026-08-08T14:30:00Z' },
-  { id: 'm3', name: 'AdoptMeFan', rating: 5, content: 'Ordered Adopt Me bucks and received them instantly. Amazing service!', created_at: '2026-08-05T09:15:00Z' },
-  { id: 'm4', name: 'FischMaster', rating: 4, content: 'Good prices, quick Discord response. Reliable for in-game currencies.', created_at: '2026-07-30T16:00:00Z' },
-  { id: 'm5', name: 'ProGamer_BD', rating: 5, content: 'bKash payment worked perfectly. Got my account within minutes. Highly recommend!', created_at: '2026-07-25T11:45:00Z' },
-];
-
-const AVATAR_COLORS = [
-  'from-yellow-400 to-amber-600',
-  'from-indigo-400 to-purple-600',
-  'from-green-400 to-emerald-600',
-  'from-pink-400 to-rose-600',
-  'from-blue-400 to-cyan-600',
-  'from-orange-400 to-red-500',
-];
+const RATINGS = [1, 2, 3, 4, 5];
+const REVIEW_PAGE_SIZE = 10;
+const reviewControl = 'inline-flex min-h-11 items-center justify-center rounded-xl border border-white/15 bg-neutral-900 px-3 text-sm font-semibold text-stone-100 hover:border-amber-200/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-200 disabled:cursor-not-allowed disabled:opacity-60';
 
 function StarRating({ value, onChange }: { value: number; onChange?: (v: number) => void }) {
   const [hovered, setHovered] = useState(0);
+  if (!onChange) {
+    return <span className="inline-flex items-center gap-1 text-sm font-semibold text-yellow-200" aria-label={`${value} out of 5 stars`}><Star aria-hidden="true" className="size-4 fill-current" /> {value}/5</span>;
+  }
   return (
     <div className="flex gap-1">
-      {[1, 2, 3, 4, 5].map(n => (
+      {RATINGS.map(n => (
         <button
           key={n}
           type="button"
-          onClick={() => onChange?.(n)}
-          onMouseEnter={() => onChange && setHovered(n)}
-          onMouseLeave={() => onChange && setHovered(0)}
-          className={onChange ? 'cursor-pointer' : 'cursor-default'}
+          aria-label={`Rate ${n} out of 5 stars`}
+          aria-pressed={value === n}
+          onClick={() => onChange(n)}
+          onMouseEnter={() => setHovered(n)}
+          onMouseLeave={() => setHovered(0)}
+          className="grid size-11 place-items-center rounded-lg hover:bg-white/10"
         >
           <Star
             className={`w-4 h-4 transition-colors ${
@@ -53,25 +49,21 @@ function StarRating({ value, onChange }: { value: number; onChange?: (v: number)
   );
 }
 
-function ReviewCard({ review, index }: { review: Review; index: number }) {
-  const color = AVATAR_COLORS[index % AVATAR_COLORS.length];
+function ReviewCard({ review }: { review: Review }) {
   const date = new Date(review.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   return (
-    <div className="flex-none w-64 sm:w-72 bg-zinc-900/60 border border-white/[0.07] rounded-2xl p-4 flex flex-col gap-3">
+    <article className="flex min-w-0 flex-col gap-3 rounded-2xl border border-frame-edge bg-gradient-to-b from-[#2e2114] to-[#15120e] p-4 inset-shadow-gold-edge">
       <div className="flex items-center gap-3">
-        <div className={`w-9 h-9 rounded-full bg-gradient-to-br ${color} flex items-center justify-center flex-none`}>
-          <span className="text-white font-black text-sm">{review.name[0].toUpperCase()}</span>
-        </div>
         <div className="min-w-0">
           <p className="text-white text-sm font-semibold truncate">{review.name}</p>
-          <p className="text-white/30 text-[10px]">{date}</p>
+          <p className="text-stone-300 text-sm">{date}</p>
         </div>
         <div className="ml-auto flex-none">
           <StarRating value={review.rating} />
         </div>
       </div>
-      <p className="text-white/60 text-xs leading-relaxed line-clamp-3">{review.content}</p>
-    </div>
+      <p className="text-stone-300 text-sm leading-relaxed [overflow-wrap:anywhere]">{review.content}</p>
+    </article>
   );
 }
 
@@ -82,7 +74,7 @@ const GUIDES = [
     icon: Tag,
     color: 'text-green-400',
     steps: [
-      'Join our Discord server using the "Sell Your Items" button.',
+      <span><DiscordLogo className="mr-1 inline-block size-4 align-text-bottom" />Join our Discord server using the "Sell Your Items" button.</span>,
       'Open a ticket in the #sell-items channel.',
       'Provide your item name, screenshots, and asking price.',
       'Our team will verify and list your item on the marketplace.',
@@ -167,72 +159,159 @@ function GuideAccordion() {
   );
 }
 
-export function Footer({ onNavigate }: { onNavigate?: (section: string) => void }) {
-  const { settings } = useSettings();
-  const [reviews, setReviews] = useState<Review[]>(MOCK_REVIEWS);
+export function ReviewsPage() {
+  const { onLogin } = useOutletContext<{ onLogin: () => void }>();
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => { mainRef.current?.focus({ preventScroll: true }); }, []);
+
+  return (
+    <main ref={mainRef} tabIndex={-1} aria-labelledby="player-reviews-heading" className="min-h-[60vh] outline-none">
+      <ReviewSection fullPage onLogin={onLogin} />
+    </main>
+  );
+}
+
+function ReviewSection({ fullPage = false, onLogin }: { fullPage?: boolean; onLogin: () => void }) {
+  const { user } = useAuth();
+  return <ReviewSectionContent key={user?.id ?? 'guest'} userId={user?.id} fullPage={fullPage} onLogin={onLogin} />;
+}
+
+function ReviewSectionContent({ userId, fullPage, onLogin }: { userId?: string; fullPage: boolean; onLogin: () => void }) {
+  const Heading = fullPage ? 'h1' : 'h2';
+  const [ratingFilter, setRatingFilter] = useState(0);
+  const [page, setPage] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [reviewPage, setReviewPage] = useState<{ key: string; rows: Review[]; count: number; error: boolean }>();
+  const [reviewStats, setReviewStats] = useState<{ count: number; average: number | null }>();
   const [showForm, setShowForm] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState('');
   const [name, setName] = useState('');
   const [rating, setRating] = useState(5);
   const [content, setContent] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const requestKey = `${ratingFilter}:${page}:${revision}`;
+  const activePage = reviewPage?.key === requestKey ? reviewPage : undefined;
+  const reviews = activePage?.rows ?? [];
 
   useEffect(() => {
-    supabase.from('reviews').select('*').order('created_at', { ascending: false }).limit(50)
-      .then(({ data }) => { if (data && data.length > 0) setReviews(data as Review[]); })
-      .catch(() => {});
-  }, []);
+    const controller = new AbortController();
+    const offset = page * REVIEW_PAGE_SIZE;
+    const query = supabase.from('reviews').select('id,name,rating,content,created_at', { count: 'exact' });
+    if (ratingFilter) query.eq('rating', ratingFilter);
+    void query.order('created_at', { ascending: false }).order('id', { ascending: false })
+      .range(offset, offset + REVIEW_PAGE_SIZE - 1).abortSignal(controller.signal)
+      .then(({ data, count, error }) => {
+        if (controller.signal.aborted) return;
+        setReviewPage({ key: requestKey, rows: data ?? [], count: count ?? 0, error: Boolean(error) });
+      });
+    return () => controller.abort();
+  }, [page, ratingFilter, requestKey]);
 
-  const avgRating = reviews.length ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length) : 5;
+  useEffect(() => {
+    const controller = new AbortController();
+    const countReviews = () => supabase.from('reviews').select('id', { count: 'exact', head: true });
+    void Promise.all([
+      countReviews().abortSignal(controller.signal),
+      ...RATINGS.map(stars => countReviews().eq('rating', stars).abortSignal(controller.signal)),
+    ]).then(([total, ...counts]) => {
+      if (controller.signal.aborted || total.error || counts.some(result => result.error)) return;
+      const rated = counts.reduce((sum, result) => sum + (result.count ?? 0), 0);
+      const points = counts.reduce((sum, result, index) => sum + (result.count ?? 0) * RATINGS[index], 0);
+      setReviewStats({ count: total.count ?? 0, average: rated ? points / rated : null });
+    });
+    return () => controller.abort();
+  }, [revision]);
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollLeft = 0;
+  }, [ratingFilter, revision]);
+
+  const openReview = async () => {
+    if (!userId) { onLogin(); return; }
+    if (showForm) { setShowForm(false); return; }
+    if (checking) return;
+    setChecking(true);
+    setReviewMessage('');
+    try {
+      const { data, error } = await supabase.rpc('can_post_store_review');
+      if (error) throw error;
+      if (data === true) setShowForm(true);
+      else setReviewMessage('You can write a review after at least one order on your account has been delivered.');
+    } catch {
+      setReviewMessage('Couldn’t verify your orders right now. Please try again.');
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const submitReview = async () => {
-    if (!name.trim() || !content.trim() || submitting) return;
+    if (!userId || !showForm || !name.trim() || !content.trim() || submitting) return;
     setSubmitting(true);
+    setReviewMessage('');
     try {
-      const { data, error } = await supabase.from('reviews').insert({
-        name: name.trim(), rating, content: content.trim(),
-      }).select().single();
-      if (!error && data) {
-        setReviews(prev => [data as Review, ...prev]);
-        setSubmitted(true);
-        setName(''); setContent(''); setRating(5);
-        setTimeout(() => { setSubmitted(false); setShowForm(false); }, 2500);
+      const { data, error } = await supabase.rpc('post_store_review', {
+        review_name: name.trim(), review_rating: rating, review_content: content.trim(),
+      }).single();
+      if (error?.code === '42501') {
+        setShowForm(false);
+        setReviewMessage('Sign in with an account that has at least one delivered order to post a review.');
+        return;
       }
-    } catch {}
-    setSubmitting(false);
+      if (error || !data) throw error;
+      setRatingFilter(0);
+      setPage(0);
+      setRevision(current => current + 1);
+      setSubmitted(true);
+      setName(''); setContent(''); setRating(5);
+      setTimeout(() => { setSubmitted(false); setShowForm(false); }, 2500);
+    } catch {
+      setReviewMessage('Your review wasn’t posted. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <footer className="border-t border-white/[0.06] bg-gradient-to-b from-zinc-950 to-black mt-8">
-
-      {/* ── Reviews Section ── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
+      <section aria-labelledby="player-reviews-heading" className={`mx-auto max-w-7xl px-4 sm:px-6 ${fullPage ? 'pb-14 pt-6 sm:pb-16 sm:pt-9' : 'pb-10 pt-14 sm:pb-12 sm:pt-16'}`}>
+        {fullPage && <Link to="/" className={`${reviewControl} mb-7 gap-2`}>
+          <ArrowLeft aria-hidden="true" className="size-4 text-yellow-200" /> Back to marketplace
+        </Link>}
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-3 mb-1">
-              <h2 className="text-white font-bold text-xl">Player Reviews</h2>
-              <div className="flex items-center gap-1.5 bg-yellow-500/10 border border-yellow-500/20 px-2.5 py-1 rounded-full">
-                <Star className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />
-                <span className="text-yellow-400 font-bold text-sm">{avgRating.toFixed(1)}</span>
-                <span className="text-white/30 text-xs">({reviews.length})</span>
-              </div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-yellow-200">Community</p>
+            <div className="mb-1 flex flex-wrap items-center gap-3">
+              <Heading id="player-reviews-heading" className={`font-semibold text-[#fff4dc] ${fullPage ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'}`}>Player reviews</Heading>
+              {reviewStats && <div className="flex items-center gap-2 rounded-full border border-yellow-500/20 bg-yellow-500/10 px-2.5 py-1">
+                {reviewStats.average !== null && <StarRating value={Number(reviewStats.average.toFixed(1))} />}
+                <span className="text-sm text-stone-300">{reviewStats.count.toLocaleString()} {reviewStats.count === 1 ? 'review' : 'reviews'}</span>
+              </div>}
             </div>
-            <p className="text-white/35 text-xs">Real feedback from the community</p>
+            <p className="text-stone-300 text-sm">Read what other players shared about their orders.</p>
           </div>
-          <motion.button
-            whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
-            onClick={() => setShowForm(v => !v)}
-            className="flex items-center gap-2 bg-yellow-500/10 hover:bg-yellow-500/15 border border-yellow-500/30 hover:border-yellow-500/50 text-yellow-400 font-semibold text-sm px-4 py-2.5 rounded-xl transition-all"
-          >
-            <MessageSquarePlus className="w-4 h-4" />
-            Drop a Review
-          </motion.button>
+          <div className="flex flex-wrap items-center gap-2">
+            <motion.button
+              whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
+              onClick={() => void openReview()}
+              disabled={checking}
+              aria-expanded={showForm}
+              className={`${reviewControl} gap-2 border-yellow-500/30 bg-yellow-500/10 text-yellow-200 transition-colors hover:bg-yellow-500/15`}
+            >
+              <MessageSquarePlus aria-hidden="true" className="size-4 shrink-0" />
+              {!userId ? 'Log in to review' : checking ? 'Checking orders…' : 'Write a review'}
+            </motion.button>
+            {!fullPage && <Link to="/reviews" className={`${reviewControl} gap-2`}>
+              See all reviews <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-yellow-200" />
+            </Link>}
+          </div>
         </div>
+        {reviewMessage && <p role="status" className="mb-4 text-sm text-stone-200">{reviewMessage}</p>}
 
         {/* Review Form */}
         <AnimatePresence>
-          {showForm && (
+          {userId && showForm && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
@@ -250,17 +329,21 @@ export function Footer({ onNavigate }: { onNavigate?: (section: string) => void 
                 ) : (
                   <div className="space-y-3">
                     <p className="text-white font-semibold text-sm">Share your experience</p>
-                    <div className="flex items-center gap-3">
-                      <span className="text-white/40 text-xs">Rating:</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-stone-300 text-sm">Rating</span>
                       <StarRating value={rating} onChange={setRating} />
                     </div>
                     <input
+                      aria-label="Reviewer name"
+                      maxLength={64}
                       value={name}
                       onChange={e => setName(e.target.value)}
                       placeholder="Your Roblox username..."
                       className="w-full bg-white/5 border border-white/10 focus:border-yellow-500/40 rounded-xl px-4 py-2.5 text-white text-sm placeholder-white/25 outline-none transition-all"
                     />
                     <textarea
+                      aria-label="Your review"
+                      maxLength={1500}
                       value={content}
                       onChange={e => setContent(e.target.value)}
                       placeholder="Tell others about your experience..."
@@ -270,7 +353,7 @@ export function Footer({ onNavigate }: { onNavigate?: (section: string) => void 
                     <div className="flex gap-2 justify-end">
                       <button
                         onClick={() => setShowForm(false)}
-                        className="px-4 py-2 text-white/40 hover:text-white/70 text-sm font-medium transition-colors"
+                        className="min-h-11 px-4 py-2 text-sm font-medium text-stone-300 transition-colors hover:text-white"
                       >
                         Cancel
                       </button>
@@ -278,7 +361,7 @@ export function Footer({ onNavigate }: { onNavigate?: (section: string) => void 
                         whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
                         onClick={submitReview}
                         disabled={!name.trim() || !content.trim() || submitting}
-                        className="flex items-center gap-2 bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 disabled:opacity-40 text-black font-bold text-sm px-5 py-2 rounded-xl transition-all shadow-md shadow-yellow-500/20"
+                        className="flex min-h-11 items-center gap-2 bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 disabled:opacity-40 text-black font-bold text-sm px-5 py-2 rounded-xl transition-all shadow-md shadow-yellow-500/20"
                       >
                         <Send className="w-3.5 h-3.5" />
                         {submitting ? 'Posting…' : 'Post Review'}
@@ -291,18 +374,47 @@ export function Footer({ onNavigate }: { onNavigate?: (section: string) => void 
           )}
         </AnimatePresence>
 
-        {/* Reviews carousel */}
-        <div
-          ref={scrollRef}
-          className="flex gap-3 overflow-x-auto pb-2"
-          style={{ scrollbarWidth: 'none' }}
-        >
-          {reviews.map((review, i) => (
-            <ReviewCard key={review.id} review={review} index={i} />
-          ))}
+        {fullPage && <div className="mb-4">
+          <label className="inline-flex flex-wrap items-center gap-2 text-sm text-stone-300">
+            Filter by rating
+            <select className={reviewControl} value={ratingFilter} onChange={event => { setRatingFilter(Number(event.target.value)); setPage(0); }}>
+              <option value={0}>All ratings</option>
+              {RATINGS.map(stars => <option key={stars} value={stars}>{stars} {stars === 1 ? 'star' : 'stars'}</option>)}
+            </select>
+          </label>
+        </div>}
+        {fullPage && <nav aria-label="Review pages" className="mb-4 flex flex-wrap items-center gap-2">
+          <button type="button" className={reviewControl} disabled={page === 0} onClick={() => setPage(current => current - 1)}>Previous</button>
+          <span role="status" className="px-1 text-sm text-stone-300">
+            Page {page + 1}{activePage && !activePage.error ? ` of ${Math.max(1, Math.ceil(activePage.count / REVIEW_PAGE_SIZE))}` : ''}
+          </span>
+          <button type="button" className={reviewControl} disabled={!activePage || (page + 1) * REVIEW_PAGE_SIZE >= activePage.count} onClick={() => setPage(current => current + 1)}>Next</button>
+        </nav>}
+        <div id="player-reviews-list" aria-busy={!activePage}>
+          {reviews.length > 0 ? (
+            <div
+              ref={scrollRef}
+              className={fullPage ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : 'grid snap-x auto-cols-[min(18rem,90%)] grid-flow-col gap-3 overflow-x-auto pb-2 [&>article]:snap-start'}
+              tabIndex={fullPage ? undefined : 0}
+              role={fullPage ? undefined : 'region'}
+              aria-label={fullPage ? undefined : 'Latest player reviews'}
+            >
+              {reviews.map(review => <ReviewCard key={review.id} review={review} />)}
+            </div>
+          ) : <p role="status" className="rounded-2xl border border-white/10 bg-[#19150f] p-4 text-sm text-stone-300">
+            {!activePage ? 'Loading reviews…' : activePage.error ? 'Reviews are temporarily unavailable.' : ratingFilter ? 'No reviews with this rating.' : 'No reviews yet.'}
+          </p>}
         </div>
-      </div>
+      </section>
+  );
+}
 
+export function Footer({ onNavigate, onLogin, showReviewPreview }: { onNavigate?: (section: string) => void; onLogin: () => void; showReviewPreview: boolean }) {
+  const { settings } = useSettings();
+  const [logoFailed, setLogoFailed] = useState(false);
+  return (
+    <footer className="border-t border-amber-100/12 bg-[#11100e]">
+      {showReviewPreview && <ReviewSection onLogin={onLogin} />}
       {/* ── Info + Links grid ── */}
       <div className="border-t border-white/[0.05]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -310,30 +422,28 @@ export function Footer({ onNavigate }: { onNavigate?: (section: string) => void 
           {/* Brand column */}
           <div className="lg:col-span-1">
             <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-8 h-8 bg-gradient-to-br from-yellow-400 to-amber-600 rounded-xl flex items-center justify-center shadow-md shadow-yellow-500/30">
-                <span className="text-black font-black text-xs">AR</span>
+              <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-amber-200/25 bg-neutral-950">
+                {logoFailed ? <ShoppingBag aria-hidden="true" className="size-5 text-yellow-300" /> : (
+                  <img src={logoImg} alt="" width={40} height={40} className="size-full object-contain" onError={() => setLogoFailed(true)} />
+                )}
               </div>
               <span className="font-bold text-lg text-yellow-400" style={{ fontFamily: "'Cinzel', serif" }}>AroStall</span>
             </div>
-            <p className="text-white/35 text-xs leading-relaxed mb-4">
-              The most trusted Roblox marketplace in Bangladesh. Buy Robux, Limiteds, accounts, and in-game items safely.
+            <p className="text-stone-300 text-sm leading-relaxed mb-4">
+              An independent marketplace for Robux, Limiteds, accounts, and in-game items.
             </p>
-            <div className="flex items-center gap-1 text-xs text-white/25">
-              <Shield className="w-3 h-3 text-green-400" />
-              <span className="text-green-400/70">Verified &amp; Trusted Seller</span>
-            </div>
           </div>
 
           {/* Guides accordion */}
           <div className="lg:col-span-2">
-            <p className="text-white/25 text-[10px] font-semibold uppercase tracking-widest mb-3">Guides</p>
+            <p className="text-sm text-yellow-200 font-semibold mb-3">Guides</p>
             <GuideAccordion />
           </div>
 
           {/* Links column */}
           <div>
-            <p className="text-white/25 text-[10px] font-semibold uppercase tracking-widest mb-3">Quick Links</p>
-            <ul className="space-y-2 mb-6">
+            <p className="text-sm text-yellow-200 font-semibold mb-3">Quick links</p>
+            <ul className="mb-4">
               {[
                 { label: 'Buy Robux', section: 'ROBUX' },
                 { label: 'Buy Limiteds', section: 'LIMITEDS' },
@@ -343,32 +453,30 @@ export function Footer({ onNavigate }: { onNavigate?: (section: string) => void 
                 <li key={section}>
                   <button
                     onClick={() => onNavigate?.(section)}
-                    className="flex items-center gap-1.5 text-white/40 hover:text-yellow-400 text-xs font-medium transition-colors group"
+                    className="flex min-h-11 items-center gap-1.5 text-stone-300 hover:text-yellow-300 text-sm font-medium transition-colors group"
                   >
-                    <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <ArrowRight aria-hidden="true" className="size-4 text-yellow-300" />
                     {label}
                   </button>
                 </li>
               ))}
             </ul>
 
-            <p className="text-white/25 text-[10px] font-semibold uppercase tracking-widest mb-3">Contact Us</p>
+            <p className="text-sm text-yellow-200 font-semibold mb-2">Contact us</p>
             <div className="space-y-2">
               <a
                 href={settings.discord_url || 'https://discord.gg/c5wrvVcKem'}
                 target="_blank" rel="noopener noreferrer"
-                className="flex items-center gap-2 text-indigo-400/70 hover:text-indigo-400 text-xs font-medium transition-colors"
+                className="flex min-h-11 items-center gap-2 text-stone-300 hover:text-yellow-300 text-sm font-medium transition-colors"
               >
-                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current flex-none">
-                  <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/>
-                </svg>
+                <DiscordLogo className="size-4" />
                 Discord Server
                 <ExternalLink className="w-2.5 h-2.5 opacity-50" />
               </a>
               <a
                 href={`https://wa.me/${settings.whatsapp_number || '8801410340055'}`}
                 target="_blank" rel="noopener noreferrer"
-                className="flex items-center gap-2 text-green-400/70 hover:text-green-400 text-xs font-medium transition-colors"
+                className="flex min-h-11 items-center gap-2 text-stone-300 hover:text-yellow-300 text-sm font-medium transition-colors"
               >
                 <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current flex-none">
                   <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/>
@@ -384,14 +492,10 @@ export function Footer({ onNavigate }: { onNavigate?: (section: string) => void 
       {/* ── Copyright bar ── */}
       <div className="border-t border-white/[0.04] bg-black/40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p className="text-white/20 text-xs">
+          <p className="text-stone-300 text-sm">
             © {new Date().getFullYear()} AroStall. All rights reserved. Not affiliated with Roblox Corporation.
           </p>
-          <div className="flex items-center gap-4">
-            <span className="text-white/15 text-xs">arostall.xyz</span>
-            <span className="text-white/10 text-xs">|</span>
-            <span className="text-white/15 text-xs">Made with ❤️ in Bangladesh</span>
-          </div>
+          <span className="text-stone-300 text-sm">Made in Bangladesh</span>
         </div>
       </div>
 

@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { X, Minus, Plus, Trash2, ShoppingBag, CreditCard, CheckCircle, AlertCircle, Copy, Check, ArrowLeft } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { X, Minus, Plus, Trash2, ShoppingBag, CreditCard, CheckCircle, AlertCircle, Copy, Check, ArrowLeft, Package } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCurrency } from '../../contexts/CurrencyContext';
-import { useLang } from '../../contexts/LanguageContext';
+import { storefrontCopy as t } from '../storefrontCopy';
 import { useSettings } from '../../contexts/SettingsContext';
 import { supabase } from '../../lib/supabase';
 import type { CartItem } from '../App';
@@ -21,6 +21,7 @@ function generateOrderId() {
 interface CartProps {
   isOpen: boolean;
   onClose: () => void;
+  onLogin: () => void;
   items: CartItem[];
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onRemoveItem: (productId: string) => void;
@@ -28,12 +29,30 @@ interface CartProps {
   onCheckoutComplete: () => void;
 }
 
-const inputCls = "w-full bg-white/5 border border-yellow-500/30 rounded-lg px-4 py-3 text-white placeholder-white/30 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20 transition-all text-sm";
+const inputCls = "w-full rounded-xl border border-white/20 bg-neutral-950 px-4 py-3 text-sm text-white placeholder:text-stone-400";
+const primaryButton = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-amber-300/60 bg-gradient-to-r from-yellow-300 to-amber-500 px-4 py-3 text-sm font-bold text-neutral-950 hover:from-yellow-200 hover:to-amber-400 disabled:cursor-not-allowed disabled:border-white/15 disabled:bg-none disabled:bg-neutral-800 disabled:text-stone-300';
+const quantityControl = 'grid size-11 shrink-0 place-items-center rounded-lg text-stone-200 hover:bg-white/10 hover:text-white';
+const checkoutSteps = [
+  { id: 'cart', label: 'Cart' },
+  { id: 'confirm', label: 'Checks' },
+  { id: 'method', label: 'Method' },
+  { id: 'payment', label: 'Payment' },
+] as const;
 
-export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, total, onCheckoutComplete }: CartProps) {
+function CartThumbnail({ src }: { src: string }) {
+  const [failed, setFailed] = useState<string>();
+  return (
+    <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/10 bg-neutral-950 sm:size-16">
+      {src && src !== failed
+        ? <img src={src} alt="" onError={() => setFailed(src)} className="size-full object-contain p-1.5" />
+        : <Package aria-hidden="true" className="size-6 text-stone-400" />}
+    </div>
+  );
+}
+
+export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemoveItem, total, onCheckoutComplete }: CartProps) {
   const { user } = useAuth();
   const { currency } = useCurrency();
-  const { t } = useLang();
   const { settings } = useSettings();
 
   const CRYPTO_WALLETS = [
@@ -58,29 +77,49 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
   const [error, setError] = useState('');
   const [orderId, setOrderId] = useState(() => generateOrderId());
   const [showUsernameConfirm, setShowUsernameConfirm] = useState(false);
-  const [check1, setCheck1] = useState(false);
-  const [check2, setCheck2] = useState(false);
-  const [check3, setCheck3] = useState(false);
+  const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({});
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const fieldId = useId();
 
-  // Detect if any Robux item exceeds 500
-  const hasRobux = items.some(i => i.category === 'ROBUX');
-  const hasHighRobux = items.some(i => i.category === 'ROBUX' && Number(i.name.replace(/,/g, '').split(' ')[0]) > 500);
-  const hasLimiteds = items.some(i => i.category === 'LIMITEDS');
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (isOpen && dialog && !dialog.open) dialog.showModal();
+    if (!isOpen && dialog?.open) dialog.close();
+  }, [isOpen]);
+
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+  }, [step]);
+
+  const robuxItems = items.filter(item => item.category === 'ROBUX');
+  const robuxTotal = robuxItems.reduce((sum, item) => {
+    const amount = Number(item.name.replace(/,/g, '').trim().match(/^\d+/)?.[0]);
+    return sum + (Number.isFinite(amount) ? amount * item.quantity : 0);
+  }, 0);
+  const requirements = [
+    { id: 'transfer', applies: robuxItems.length > 0, title: 'Monthly Roblox Plus transfer limit', description: t.confirmTransfer },
+    { id: 'protection', applies: robuxTotal > 500, title: `Account protection for ${robuxTotal.toLocaleString()} Robux`, description: t.confirm2FA },
+    { id: 'limiteds', applies: items.some(item => item.category === 'LIMITEDS'), title: 'Limiteds trading requirements', description: t.confirmLimited },
+  ].filter(requirement => requirement.applies);
+  const allConfirmed = requirements.every(({ id }) => acknowledged[id]);
+  const itemCount = items.reduce((count, item) => count + item.quantity, 0);
+  const visibleSteps = checkoutSteps.filter(({ id }) => id !== 'confirm' || requirements.length > 0);
+  const stepIndex = visibleSteps.findIndex(({ id }) => id === step);
 
   const paymentNumber = method === 'nagad' ? (settings.nagad_number ?? settings.bkash_number) : settings.bkash_number;
   const selectedWallet = CRYPTO_WALLETS.find(w => w.id === cryptoWallet);
   const totalUsd = currency === 'USD'
     ? items.reduce((sum, item) => sum + ((item.priceUsd ?? item.price / 116) * item.quantity), 0)
     : total;
+  const displayTotal = currency === 'USD' ? `$${totalUsd.toFixed(2)}` : `৳${total.toLocaleString()}`;
 
   const handleClose = () => {
+    if (sending) return;
     onClose();
-    setTimeout(() => {
-      setStep('cart'); setMethod(null); setCryptoWallet(null); setCopied(false);
-      setTxId(''); setPhone(''); setRobloxUser(''); setError('');
-      setCheck1(false); setCheck2(false); setCheck3(false);
-      setOrderId(generateOrderId());
-    }, 400);
+    setStep('cart'); setMethod(null); setCryptoWallet(null); setCopied(false); setCopiedCrypto(false);
+    setTxId(''); setPhone(''); setRobloxUser(''); setError(''); setShowUsernameConfirm(false);
+    setAcknowledged({}); setOrderId(generateOrderId());
   };
 
   const copyNumber = () => {
@@ -95,12 +134,34 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
     setTimeout(() => setCopiedCrypto(false), 2000);
   };
 
-  const selectMethod = (m: PaymentMethod) => {
-    setMethod(m);
+  const canPay = () => {
+    if (!user || !items.length) { setStep('cart'); return false; }
+    if (!allConfirmed) {
+      setError('Confirm each required item before making payment.');
+      setStep('confirm');
+      return false;
+    }
+    return true;
+  };
+
+  const openPayment = () => {
+    if (!canPay()) return false;
+    setError('');
     setStep('payment');
+    return true;
+  };
+
+  const selectMethod = (m: PaymentMethod) => {
+    if (openPayment()) setMethod(m);
   };
 
   const handleSubmit = async () => {
+    if (sending || !canPay() || !user) return;
+    if (currency === 'USD' ? !selectedWallet?.address : !method || (method === 'nagad' && !nagadEnabled)) {
+      setError('Choose an available payment method.');
+      setStep('method');
+      return;
+    }
     if (!txId.trim()) { setError('Transaction ID is required'); return; }
     if (!phone.trim()) { setError('Phone/contact is required'); return; }
     if (!robloxUser.trim()) { setError('Roblox username is required'); return; }
@@ -111,9 +172,9 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
     try {
       const { error: dbError } = await supabase.from('orders').insert({
         order_id: orderId,
-        user_id: user?.id,
-        user_email: user?.email,
-        user_name: user?.name,
+        user_id: user.id,
+        user_email: user.email,
+        user_name: user.name,
         items,
         total,
         payment_method: currency === 'USD' ? (selectedWallet?.name ?? 'crypto') : method,
@@ -137,35 +198,33 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
   };
 
   return (
-    <AnimatePresence>
+    <dialog ref={dialogRef} aria-labelledby="cart-title"
+      onCancel={event => { event.preventDefault(); handleClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) handleClose(); }}
+      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md overflow-hidden bg-transparent p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:rounded-l-3xl">
       {isOpen && (
-        <>
           <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50"
-            onClick={handleClose}
-          />
-
-          <motion.div
-            initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
+            initial={{ x: '100%' }} animate={{ x: 0 }}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="fixed right-0 top-0 h-full w-full max-w-md bg-black shadow-2xl shadow-yellow-500/10 z-50 flex flex-col border-l border-yellow-500/30"
+            className="flex h-full w-full flex-col border-l border-frame-edge bg-[#111110] shadow-gold-lift sm:rounded-l-3xl"
           >
             {/* Header */}
-            <div className="p-5 border-b border-yellow-500/20 flex items-center justify-between flex-shrink-0">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-br from-[#292119] via-[#1a1917] to-[#151514] px-4 py-4 sm:px-5">
               <div className="flex items-center gap-2">
                 {step !== 'cart' && step !== 'done' && (
-                  <button onClick={() => {
+                  <button aria-label="Go back one checkout step" disabled={sending} onClick={() => {
+                    setError(''); setShowUsernameConfirm(false);
                     if (step === 'confirm') setStep('cart');
-                    else if (step === 'method') setStep('confirm');
+                    else if (step === 'method') setStep(requirements.length ? 'confirm' : 'cart');
                     else if (step === 'payment') setStep('method');
-                  }} className="text-white/40 hover:text-yellow-400 transition-colors mr-1">
+                  }} className="grid size-11 shrink-0 place-items-center rounded-xl text-stone-300 hover:text-yellow-300">
                     <ArrowLeft className="w-5 h-5" />
                   </button>
                 )}
-                <ShoppingBag className="w-5 h-5 text-yellow-400" />
-                <h2 className="text-xl font-bold text-white">
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-amber-200/20 bg-amber-300/10">
+                  <ShoppingBag aria-hidden="true" className="size-5 text-yellow-300" />
+                </span>
+                <h2 id="cart-title" className="text-lg font-bold text-white sm:text-xl">
                   {step === 'cart' && t.shoppingCart}
                   {step === 'confirm' && 'Confirmation'}
                   {step === 'method' && 'Select Payment'}
@@ -175,55 +234,63 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
                   {step === 'done' && 'Order Placed!'}
                 </h2>
               </div>
-              <button onClick={handleClose} className="text-white/40 hover:text-yellow-400 transition-colors">
+              <button aria-label="Close cart" disabled={sending} onClick={handleClose} className="grid size-11 shrink-0 place-items-center rounded-xl text-stone-300 hover:bg-white/10 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
+            {step !== 'done' && (
+              <ol aria-label="Checkout progress" className={`grid shrink-0 gap-2 border-b border-white/10 px-4 py-3 sm:px-5 ${requirements.length ? 'grid-cols-4' : 'grid-cols-3'}`}>
+                {visibleSteps.map(({ id, label }, index) => (
+                  <li key={id} aria-current={step === id ? 'step' : undefined}
+                    className={`border-b-2 pb-2 text-center text-sm font-semibold ${step === id ? 'border-amber-300 text-amber-200' : index < stepIndex ? 'border-amber-300/40 text-stone-200' : 'border-white/10 text-stone-400'}`}>
+                    {label}
+                  </li>
+                ))}
+              </ol>
+            )}
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto">
+            <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <AnimatePresence mode="wait">
 
                 {/* ── CART ── */}
                 {step === 'cart' && (
                   <motion.div key="cart" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.25 }} className="p-5 space-y-4">
                     {items.length === 0 ? (
-                      <div className="text-center py-16">
-                        <ShoppingBag className="w-14 h-14 text-white/20 mx-auto mb-3" />
-                        <p className="text-white/40">Your cart is empty</p>
+                      <div className="rounded-2xl border border-dashed border-white/20 px-5 py-12 text-center sm:py-16">
+                        <ShoppingBag aria-hidden="true" className="mx-auto mb-4 size-10 text-amber-200" />
+                        <h3 className="text-lg font-semibold">Your cart is empty</h3>
+                        <p className="mt-2 text-sm text-stone-300">Add something from the marketplace to get started.</p>
+                        <button onClick={handleClose} className="mt-4 min-h-11 rounded-xl border border-white/20 px-4 text-sm font-semibold hover:bg-white/10">Continue shopping</button>
                       </div>
                     ) : (
-                      items.map((item) => (
-                        <div key={item.id} className="bg-white/5 rounded-xl p-4 border border-yellow-500/20 hover:border-yellow-500/40 transition-colors">
-                          <div className="flex gap-3">
-                            <img src={item.image} alt={item.name} className="w-16 h-16 rounded-lg object-contain bg-white/5 flex-shrink-0 p-1" />
-                            <div className="flex-1 min-w-0">
-                              <h3 className="text-white font-semibold text-sm mb-1 truncate">{item.name}</h3>
-                              <p className="text-yellow-400 text-sm font-medium mb-2">
-                                {currency === 'USD' && item.priceUsd
-                                  ? `$${item.priceUsd.toLocaleString()}`
-                                  : `৳${item.price.toLocaleString()}`}
+                      <ul aria-label="Items in your cart" className="space-y-3">
+                        {items.map(item => (
+                          <li key={item.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-2xl border border-white/10 bg-neutral-900 p-3">
+                            <CartThumbnail src={item.image} />
+                            <div className="min-w-0">
+                              <h3 className="break-words text-sm font-semibold text-white">{item.name}</h3>
+                              <p className="mt-1 break-words text-sm font-semibold tabular-nums text-yellow-200">
+                                {currency === 'USD'
+                                  ? `$${((item.priceUsd ?? item.price / 116) * item.quantity).toFixed(2)}`
+                                  : `৳${(item.price * item.quantity).toLocaleString()}`}
                               </p>
-                              <div className="flex items-center gap-2">
-                                {item.category !== 'ROBUX' && (
-                                  <>
-                                    <button onClick={() => onUpdateQuantity(item.id, item.quantity - 1)} className="bg-white/10 hover:bg-yellow-500/20 text-white hover:text-yellow-400 w-7 h-7 rounded flex items-center justify-center transition-colors">
-                                      <Minus className="w-3 h-3" />
-                                    </button>
-                                    <span className="text-white w-6 text-center text-sm">{item.quantity}</span>
-                                    <button onClick={() => onUpdateQuantity(item.id, item.quantity + 1)} className="bg-white/10 hover:bg-yellow-500/20 text-white hover:text-yellow-400 w-7 h-7 rounded flex items-center justify-center transition-colors">
-                                      <Plus className="w-3 h-3" />
-                                    </button>
-                                  </>
-                                )}
-                                <button onClick={() => onRemoveItem(item.id)} className="ml-auto text-red-400 hover:text-red-300 transition-colors">
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
                             </div>
-                          </div>
-                        </div>
-                      ))
+                            <div className="col-span-2 flex items-center justify-end gap-2 border-t border-white/10 pt-1">
+                              {item.category !== 'ROBUX' && (
+                                <div className="mr-auto flex items-center rounded-xl bg-neutral-950">
+                                  <button aria-label={`Decrease quantity of ${item.name}`} onClick={() => onUpdateQuantity(item.id, item.quantity - 1)} className={quantityControl}><Minus aria-hidden="true" className="size-4" /></button>
+                                  <span className="min-w-7 text-center text-sm tabular-nums" aria-label={`Quantity: ${item.quantity}`}>{item.quantity}</span>
+                                  <button aria-label={`Increase quantity of ${item.name}`} onClick={() => onUpdateQuantity(item.id, item.quantity + 1)} className={quantityControl}><Plus aria-hidden="true" className="size-4" /></button>
+                                </div>
+                              )}
+                              <button aria-label={`Remove ${item.name}`} onClick={() => onRemoveItem(item.id)} className={`${quantityControl} text-red-300 hover:text-red-200`}>
+                                <Trash2 aria-hidden="true" className="size-4" />
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </motion.div>
                 )}
@@ -231,81 +298,40 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
                 {/* ── CONFIRM ── */}
                 {step === 'confirm' && (
                   <motion.div key="confirm" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.25 }} className="p-5 space-y-5">
-                    <p className="text-white/50 text-sm leading-relaxed">Please confirm the following before proceeding to payment:</p>
-
-                    {/* Checkbox 1 — only for Robux purchases */}
-                    {hasRobux && (
-                    <motion.button
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => setCheck1(!check1)}
-                      className={`w-full text-left flex items-start gap-4 p-4 rounded-xl border transition-all ${check1 ? 'bg-green-500/10 border-green-500/40' : 'bg-white/5 border-yellow-500/20 hover:border-yellow-500/40'}`}
-                    >
-                      <div className={`w-6 h-6 rounded-md border-2 flex-shrink-0 mt-0.5 flex items-center justify-center transition-all ${check1 ? 'bg-green-500 border-green-500' : 'border-yellow-500/50'}`}>
-                        {check1 && <Check className="w-4 h-4 text-black" strokeWidth={3} />}
-                      </div>
-                      <p className="text-white/80 text-sm font-semibold leading-snug uppercase tracking-wide">
-                        {t.confirmTransfer}
-                      </p>
-                    </motion.button>
-                    )}
-
-                    {/* Checkbox 2 — only for >500 Robux */}
-                    {hasHighRobux && (
-                      <motion.button
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => setCheck2(!check2)}
-                        className={`w-full text-left flex items-start gap-4 p-4 rounded-xl border transition-all ${check2 ? 'bg-green-500/10 border-green-500/40' : 'bg-white/5 border-yellow-500/20 hover:border-yellow-500/40'}`}
-                      >
-                        <div className={`w-6 h-6 rounded-md border-2 flex-shrink-0 mt-0.5 flex items-center justify-center transition-all ${check2 ? 'bg-green-500 border-green-500' : 'border-yellow-500/50'}`}>
-                          {check2 && <Check className="w-4 h-4 text-black" strokeWidth={3} />}
-                        </div>
-                        <p className="text-white/80 text-sm font-semibold leading-snug uppercase tracking-wide">
-                          {t.confirm2FA}
-                        </p>
-                      </motion.button>
-                    )}
-
-                    {/* Checkbox 3 — only for LIMITEDS items */}
-                    {hasLimiteds && (
-                      <motion.button
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => setCheck3(!check3)}
-                        className={`w-full text-left flex items-start gap-4 p-4 rounded-xl border transition-all ${check3 ? 'bg-green-500/10 border-green-500/40' : 'bg-white/5 border-yellow-500/20 hover:border-yellow-500/40'}`}
-                      >
-                        <div className={`w-6 h-6 rounded-md border-2 flex-shrink-0 mt-0.5 flex items-center justify-center transition-all ${check3 ? 'bg-green-500 border-green-500' : 'border-yellow-500/50'}`}>
-                          {check3 && <Check className="w-4 h-4 text-black" strokeWidth={3} />}
-                        </div>
-                        <p className="text-white/80 text-sm font-semibold leading-snug uppercase tracking-wide">
-                          {t.confirmLimited}
-                        </p>
-                      </motion.button>
-                    )}
-
-                    <motion.button
-                      whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-                      onClick={() => { if ((!hasRobux || check1) && (!hasHighRobux || check2) && (!hasLimiteds || check3)) setStep('method'); }}
-                      disabled={(hasRobux && !check1) || (hasHighRobux && !check2) || (hasLimiteds && !check3)}
-                      className="w-full bg-gradient-to-r from-yellow-400 to-yellow-600 text-black font-bold py-3.5 rounded-xl transition-all shadow-lg shadow-yellow-500/20 disabled:opacity-30 disabled:cursor-not-allowed"
-                    >
-                      Continue to Payment
-                    </motion.button>
+                    <form className="space-y-4" onSubmit={event => {
+                      event.preventDefault();
+                      if (canPay()) { setError(''); setStep('method'); }
+                    }}>
+                      <fieldset className="space-y-3">
+                        <legend className="mb-3 text-sm font-semibold text-stone-200">Confirm the requirements for the items in your cart.</legend>
+                        {requirements.map(({ id, title, description }) => (
+                          <label key={id} className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 ${acknowledged[id] ? 'border-amber-300/45 bg-amber-300/[0.07]' : 'border-white/15 bg-neutral-900 hover:border-stone-400'}`}>
+                            <input type="checkbox" required checked={!!acknowledged[id]} onChange={event => setAcknowledged(previous => ({ ...previous, [id]: event.target.checked }))}
+                              className="mt-0.5 size-5 shrink-0 accent-amber-300" />
+                            <span className="space-y-1">
+                              <span className="block text-sm font-semibold text-white">{title}</span>
+                              <span className="block text-sm leading-relaxed text-stone-300">{description}</span>
+                            </span>
+                          </label>
+                        ))}
+                      </fieldset>
+                      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+                      <button type="submit" disabled={!allConfirmed} className={primaryButton}>Continue to Payment</button>
+                    </form>
                   </motion.div>
                 )}
 
                 {/* ── METHOD SELECT ── */}
                 {step === 'method' && (
                   <motion.div key="method" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.25 }} className="p-5 space-y-4">
-                    <p className="text-white/50 text-sm mb-2">Choose your payment method:</p>
+                    <p className="mb-2 text-sm text-stone-300">Choose your payment method.</p>
+                    {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
                     {currency === 'USD' ? (
                       CRYPTO_WALLETS.map(wallet => (
                         <motion.button
                           key={wallet.id}
                           whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-                          onClick={() => { setCryptoWallet(wallet.id); setStep('payment'); }}
+                          onClick={() => { if (openPayment()) setCryptoWallet(wallet.id); }}
                           className="w-full bg-white/5 hover:bg-white/10 border border-yellow-500/20 hover:border-yellow-500/50 rounded-xl p-5 flex items-center gap-4 transition-all"
                         >
                           <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-black text-sm text-white ${wallet.color}`}>
@@ -359,12 +385,10 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
                 {step === 'payment' && (currency === 'USD' ? !!selectedWallet : !!method) && (
                   <motion.div key="payment" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.25 }} className="p-5 space-y-5">
                     {/* Amount & address/number */}
-                    <div className="bg-yellow-500/5 border border-yellow-500/30 rounded-xl p-5 space-y-4">
+                    <div className="space-y-4 rounded-2xl border border-amber-200/25 bg-[#211b13] p-4 sm:p-5">
                       <div className="text-center">
-                        <p className="text-white/50 text-xs uppercase tracking-wider mb-1">Send exactly</p>
-                        <p className="text-4xl font-black text-yellow-400">
-                          {currency === 'USD' ? `$${totalUsd.toFixed(2)}` : `৳${total.toLocaleString()}`}
-                        </p>
+                        <p className="mb-1 text-sm font-semibold text-stone-300">Send exactly</p>
+                        <p className="break-all text-3xl font-bold tabular-nums text-yellow-200">{displayTotal}</p>
                       </div>
                       <div className="h-px bg-yellow-500/20" />
                       {currency === 'USD' && selectedWallet ? (
@@ -401,7 +425,7 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
                     </div>
 
                     {/* Instructions */}
-                    <div className="bg-white/5 rounded-xl p-4 border border-white/10 text-xs text-white/50 space-y-1">
+                    <div className="space-y-1 rounded-2xl border border-white/10 bg-neutral-900 p-4 text-sm leading-relaxed text-stone-300">
                       {currency === 'USD' && selectedWallet ? (
                         <>
                           <p>1. Open your crypto wallet</p>
@@ -422,25 +446,25 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
                     {/* Fields */}
                     <div className="space-y-3">
                       <div>
-                        <label className="text-white/50 text-xs uppercase tracking-wider mb-1.5 block">
+                        <label htmlFor={`${fieldId}-tx`} className="mb-1.5 block text-sm font-semibold text-stone-200">
                           {currency === 'USD' ? 'Transaction Hash/ID' : 'Transaction ID'}
                         </label>
-                        <input value={txId} onChange={e => setTxId(e.target.value)} className={inputCls} placeholder={currency === 'USD' ? 'e.g. 0xabc123...' : 'e.g. 8N7A2KQX1P'} />
+                        <input id={`${fieldId}-tx`} value={txId} onChange={e => setTxId(e.target.value)} className={inputCls} placeholder={currency === 'USD' ? 'e.g. 0xabc123…' : 'e.g. 8N7A2KQX1P'} />
                       </div>
                       <div>
-                        <label className="text-white/50 text-xs uppercase tracking-wider mb-1.5 block">
+                        <label htmlFor={`${fieldId}-contact`} className="mb-1.5 block text-sm font-semibold text-stone-200">
                           {currency === 'USD' ? 'Your Email or Contact' : 'Phone Number (sent from)'}
                         </label>
-                        <input value={phone} onChange={e => setPhone(e.target.value)} className={inputCls} placeholder={currency === 'USD' ? 'e.g. user@email.com' : 'e.g. 01712345678'} />
+                        <input id={`${fieldId}-contact`} inputMode={currency === 'USD' ? 'text' : 'tel'} value={phone} onChange={e => setPhone(e.target.value)} className={inputCls} placeholder={currency === 'USD' ? 'e.g. user@email.com' : 'e.g. 01712345678'} />
                       </div>
                       <div>
-                        <label className="text-white/50 text-xs uppercase tracking-wider mb-1.5 block">Your Roblox Username</label>
-                        <input value={robloxUser} onChange={e => setRobloxUser(e.target.value)} className={inputCls} placeholder="e.g. CoolPlayer123" />
+                        <label htmlFor={`${fieldId}-username`} className="mb-1.5 block text-sm font-semibold text-stone-200">Your Roblox username</label>
+                        <input id={`${fieldId}-username`} value={robloxUser} onChange={e => setRobloxUser(e.target.value)} className={inputCls} placeholder="e.g. CoolPlayer123" />
                       </div>
                     </div>
 
                     {error && (
-                      <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="bg-red-500/10 border border-red-500/40 rounded-lg p-3 flex items-center gap-2">
+                      <motion.div role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="bg-red-500/10 border border-red-500/40 rounded-lg p-3 flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0" />
                         <p className="text-red-300 text-sm">{error}</p>
                       </motion.div>
@@ -449,40 +473,35 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
                     <motion.button
                       whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
                       onClick={() => {
+                        if (!canPay()) return;
                         if (!txId.trim()) { setError('Transaction ID is required'); return; }
                         if (!phone.trim()) { setError('Phone/contact is required'); return; }
                         if (!robloxUser.trim()) { setError('Roblox username is required'); return; }
                         setError('');
                         setShowUsernameConfirm(true);
                       }}
-                      disabled={sending}
-                      className="w-full bg-gradient-to-r from-yellow-400 to-yellow-600 hover:from-yellow-300 hover:to-yellow-500 text-black font-black py-4 rounded-xl transition-all shadow-xl shadow-yellow-500/30 disabled:opacity-50 disabled:cursor-not-allowed text-sm tracking-wide uppercase"
+                      disabled={sending || showUsernameConfirm}
+                      className={primaryButton}
                     >
-                      {sending ? 'Sending...' : '✅ I Have Sent The Money'}
+                      {sending ? 'Submitting…' : 'I’ve sent the payment'}
                     </motion.button>
 
-                    {/* Username confirmation popup */}
+                    {/* Inline delivery confirmation */}
                     <AnimatePresence>
                       {showUsernameConfirm && (
-                        <>
                           <motion.div
-                            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[70]"
-                            onClick={() => setShowUsernameConfirm(false)}
-                          />
-                          <motion.div
-                            initial={{ opacity: 0, scale: 0.9, y: 16 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.9, y: 16 }}
-                            transition={{ type: 'spring', stiffness: 300, damping: 26 }}
-                            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-sm z-[70] px-4"
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0 }}
+                            role="group"
+                            aria-labelledby="cart-username-confirm"
                           >
                             <div className="bg-zinc-950 border border-yellow-500/40 rounded-2xl overflow-hidden shadow-2xl shadow-yellow-500/10">
                               <div className="px-6 pt-6 pb-4 text-center">
                                 <div className="w-12 h-12 bg-yellow-500/10 border border-yellow-500/30 rounded-full flex items-center justify-center mx-auto mb-4">
                                   <span className="text-2xl">⚠️</span>
                                 </div>
-                                <h3 className="text-white font-bold text-lg mb-2">Confirm Username</h3>
+                                <h3 id="cart-username-confirm" className="text-white font-bold text-lg mb-2">Confirm Username</h3>
                                 <p className="text-white/60 text-sm leading-relaxed">
                                   Are you sure you have typed your username
                                 </p>
@@ -493,6 +512,7 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
                               </div>
                               <div className="px-6 pb-6 flex gap-3">
                                 <button
+                                  autoFocus
                                   onClick={() => setShowUsernameConfirm(false)}
                                   className="flex-1 bg-white/5 hover:bg-white/10 text-white/70 border border-white/10 py-3 rounded-xl font-semibold transition-colors"
                                 >
@@ -509,7 +529,6 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
                               </div>
                             </div>
                           </motion.div>
-                        </>
                       )}
                     </AnimatePresence>
                   </motion.div>
@@ -547,27 +566,28 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, t
 
             {/* Footer — only on cart step */}
             {step === 'cart' && items.length > 0 && (
-              <div className="p-5 border-t border-yellow-500/20 bg-white/5 flex-shrink-0">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-white/60">Total:</span>
-                  <span className="text-yellow-400 text-2xl font-bold">
-                    {currency === 'USD' ? `$${totalUsd.toFixed(2)}` : `৳${total.toLocaleString()}`}
-                  </span>
+              <div className="shrink-0 border-t border-amber-200/20 bg-[#1c1915] px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-white">Order total</p>
+                    <p className="mt-1 text-sm text-stone-300">{itemCount} {itemCount === 1 ? 'item' : 'items'}</p>
+                  </div>
+                  <p className="break-all text-2xl font-bold tabular-nums text-yellow-200">{displayTotal}</p>
                 </div>
-                <motion.button
-                  whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-                  onClick={() => { if (!user) return; setCheck1(false); setCheck2(false); setCheck3(false); setStep('confirm'); }}
-                  disabled={!user}
-                  className="w-full bg-gradient-to-r from-yellow-400 to-yellow-600 hover:from-yellow-300 hover:to-yellow-500 text-black py-3 rounded-xl font-bold transition-all shadow-lg shadow-yellow-500/30 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                <button
+                  onClick={() => {
+                    if (!user) { handleClose(); onLogin(); return; }
+                    setError(''); setAcknowledged({}); setStep(requirements.length ? 'confirm' : 'method');
+                  }}
+                  className={primaryButton}
                 >
                   <CreditCard className="w-5 h-5" />
                   {user ? t.checkout : t.loginToCheckout}
-                </motion.button>
+                </button>
               </div>
             )}
           </motion.div>
-        </>
       )}
-    </AnimatePresence>
+    </dialog>
   );
 }

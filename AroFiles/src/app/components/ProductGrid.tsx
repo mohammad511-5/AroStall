@@ -1,7 +1,7 @@
-import { motion } from 'motion/react';
+import { motion, type Variants } from 'motion/react';
 import { SearchX } from 'lucide-react';
 import { ProductCard } from './ProductCard';
-import { useLang } from '../../contexts/LanguageContext';
+import { storefrontCopy as t } from '../storefrontCopy';
 import type { Product } from '../App';
 
 interface ProductGridProps {
@@ -16,13 +16,12 @@ const container = {
   show: { transition: { staggerChildren: 0.06 } },
 };
 
-const item = {
+const item: Variants = {
   hidden: { opacity: 0, y: 24 },
   show: { opacity: 1, y: 0, transition: { duration: 0.35, type: 'spring', stiffness: 130, damping: 18 } },
 };
 
 export function ProductGrid({ products, onAddToCart, searchQuery, hasFilters }: ProductGridProps) {
-  const { t } = useLang();
 
   if (products.length === 0 && searchQuery) {
     return (
@@ -31,11 +30,11 @@ export function ProductGrid({ products, onAddToCart, searchQuery, hasFilters }: 
         animate={{ opacity: 1, y: 0 }}
         className="flex flex-col items-center justify-center py-28 text-center"
       >
-        <div className="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center mb-5">
-          <SearchX className="w-7 h-7 text-white/25" />
+        <div className="mb-5 grid size-16 place-items-center rounded-2xl border border-white/10 bg-gradient-to-b from-neutral-900 to-neutral-950 text-[color:var(--catalog-accent)]">
+          <SearchX className="size-7" />
         </div>
-        <p className="text-white/50 font-semibold text-base mb-1.5">No results for "{searchQuery}"</p>
-        <p className="text-white/25 text-sm">Try a different search term</p>
+        <p className="mb-1.5 break-all text-base font-semibold text-neutral-100">No results for "{searchQuery}"</p>
+        <p className="text-sm text-neutral-300">Try a different search term</p>
       </motion.div>
     );
   }
@@ -48,11 +47,11 @@ export function ProductGrid({ products, onAddToCart, searchQuery, hasFilters }: 
           animate={{ opacity: 1, y: 0 }}
           className="flex flex-col items-center justify-center py-28 text-center"
         >
-          <div className="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center mb-5">
-            <SearchX className="w-7 h-7 text-white/25" />
+          <div className="mb-5 grid size-16 place-items-center rounded-2xl border border-white/10 bg-gradient-to-b from-neutral-900 to-neutral-950 text-[color:var(--catalog-accent)]">
+            <SearchX className="size-7" />
           </div>
-          <p className="text-white/50 font-semibold text-base mb-1.5">No products match your filters</p>
-          <p className="text-white/25 text-sm">Try removing a filter or changing your selection</p>
+          <p className="mb-1.5 text-base font-semibold text-neutral-100">No products match your filters</p>
+          <p className="text-sm text-neutral-300">Try removing a filter or changing your selection</p>
         </motion.div>
       );
     }
@@ -67,7 +66,7 @@ export function ProductGrid({ products, onAddToCart, searchQuery, hasFilters }: 
           initial={{ opacity: 0, scale: 0.85 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.08, type: 'spring', stiffness: 160 }}
-          className="text-5xl sm:text-6xl font-extrabold tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-amber-500"
+          className="text-center text-3xl font-extrabold tracking-widest text-neutral-100 sm:text-6xl"
           style={{ fontFamily: "'Cinzel', serif" }}
         >
           {t.comingSoon}
@@ -76,13 +75,13 @@ export function ProductGrid({ products, onAddToCart, searchQuery, hasFilters }: 
           initial={{ scaleX: 0 }}
           animate={{ scaleX: 1 }}
           transition={{ delay: 0.25, duration: 0.5 }}
-          className="h-px w-32 bg-gradient-to-r from-transparent via-yellow-500/60 to-transparent mt-5"
+          className="mt-5 h-px w-32 bg-gradient-to-r from-transparent via-[color:var(--catalog-edge)] to-transparent"
         />
         <motion.p
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.4 }}
-          className="text-white/25 text-sm mt-4 tracking-wide"
+          className="mt-4 text-sm tracking-wide text-neutral-300"
         >
           This category is being stocked up
         </motion.p>
@@ -95,10 +94,10 @@ export function ProductGrid({ products, onAddToCart, searchQuery, hasFilters }: 
       variants={container}
       initial="hidden"
       animate="show"
-      className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5"
+      className="grid grid-cols-1 gap-x-3 gap-y-6 min-[400px]:grid-cols-2 sm:gap-x-5 sm:gap-y-8 xl:grid-cols-3"
     >
       {products.map((product) => (
-        <motion.div key={product.id} variants={item}>
+        <motion.div key={product.id} variants={item} className="min-w-0">
           <ProductCard product={product} onAddToCart={onAddToCart} />
         </motion.div>
       ))}

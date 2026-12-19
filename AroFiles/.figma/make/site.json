@@ -1,0 +1,10 @@
+{
+  "description": "Discover a Roblox shop offering categories for Robux, in-game currencies, accounts, and limited items, catering to gamers seeking valuable resources.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

@@ -1,64 +1,53 @@
-import { useState, useRef } from 'react';
+import { useEffect, useId, useState, useRef } from 'react';
 import { X, Lock, Mail, User, AlertCircle, ArrowLeft, KeyRound, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useLang } from '../../contexts/LanguageContext';
+import { storefrontCopy as t } from '../storefrontCopy';
 import { SecurityBadge } from './SecurityBadge';
+import { InputOTP, InputOTPGroup, InputOTPSlot } from './ui/input-otp';
 
-type Screen = 'login' | 'signup' | 'verify-signup' | 'forgot-email' | 'forgot-otp' | 'forgot-newpass';
+type Screen = 'login' | 'signup' | 'verify-signup' | 'forgot-email' | 'forgot-otp' | 'forgot-newpass' | 'reset-done';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const inputCls = "w-full bg-white/5 border border-yellow-500/30 rounded-lg pl-11 pr-4 py-3 text-white placeholder-white/30 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/30 transition-all";
-const btnPrimary = "w-full bg-gradient-to-r from-yellow-400 to-yellow-600 hover:from-yellow-300 hover:to-yellow-500 text-black font-bold py-3 rounded-lg transition-all shadow-lg shadow-yellow-500/30 disabled:opacity-50 disabled:cursor-not-allowed";
+const inputCls = "w-full min-h-12 bg-white/5 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-sm text-white placeholder:text-zinc-400 focus:border-yellow-400 transition-colors";
+const btnPrimary = "w-full min-h-12 bg-gradient-to-r from-yellow-300 to-amber-500 hover:from-yellow-200 hover:to-amber-400 text-black text-sm font-bold py-3 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+const textButton = 'inline-flex min-h-11 items-center text-sm font-semibold text-yellow-300 hover:text-yellow-100';
+const OTP_LENGTH = 6;
+const OTP_PATTERN = `[0-9]{${OTP_LENGTH}}`;
+const validOtp = (value: string) => new RegExp(`^${OTP_PATTERN}$`).test(value);
 
-function OtpInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const inputs = useRef<(HTMLInputElement | null)[]>([]);
-  const digits = value.padEnd(8, '').split('').slice(0, 8);
-
-  const handleKey = (i: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !digits[i] && i > 0) {
-      inputs.current[i - 1]?.focus();
-    }
-  };
-
-  const handleChange = (i: number, v: string) => {
-    const d = v.replace(/\D/g, '').slice(-1);
-    const next = [...digits];
-    next[i] = d;
-    const joined = next.join('').replace(/ /g, '');
-    onChange(joined);
-    if (d && i < 7) setTimeout(() => inputs.current[i + 1]?.focus(), 0);
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 8);
-    onChange(pasted);
-    const last = Math.min(pasted.length, 7);
-    setTimeout(() => inputs.current[last]?.focus(), 0);
-    e.preventDefault();
-  };
-
+function OtpInput({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled: boolean }) {
+  const id = useId();
   return (
-    <div className="flex gap-3 justify-center">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <motion.input
-          key={i}
-          ref={(el) => { inputs.current[i] = el; }}
-          type="text"
-          inputMode="numeric"
-          maxLength={1}
-          value={digits[i] === ' ' ? '' : digits[i] || ''}
-          onChange={(e) => handleChange(i, e.target.value)}
-          onKeyDown={(e) => handleKey(i, e)}
-          onPaste={handlePaste}
-          whileFocus={{ scale: 1.08, borderColor: '#facc15' }}
-          className="w-9 h-12 text-center text-lg font-bold text-white bg-white/5 border border-yellow-500/30 rounded-xl focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/30 transition-all caret-yellow-400"
-        />
-      ))}
+    <div className="space-y-2">
+      <label htmlFor={id} className="block text-sm font-semibold text-zinc-200">6-digit email code</label>
+      <InputOTP
+        id={id}
+        maxLength={OTP_LENGTH}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9]*"
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        autoFocus
+        pushPasswordManagerStrategy="none"
+        containerClassName="w-full"
+      >
+        <InputOTPGroup aria-hidden="true" className="grid w-full grid-cols-6 gap-1.5 sm:gap-2">
+          {Array.from({ length: OTP_LENGTH }, (_, index) => (
+            <InputOTPSlot
+              key={index}
+              index={index}
+              className="h-12 w-full min-w-0 rounded-lg border border-white/25 bg-white/5 font-mono text-lg font-semibold text-white first:rounded-lg last:rounded-lg dark:bg-white/5 data-[active=true]:border-yellow-300 data-[active=true]:ring-2 data-[active=true]:ring-yellow-300 motion-reduce:transition-none [&_*]:motion-reduce:animate-none"
+            />
+          ))}
+        </InputOTPGroup>
+      </InputOTP>
     </div>
   );
 }
@@ -66,6 +55,7 @@ function OtpInput({ value, onChange }: { value: string; onChange: (v: string) =>
 function ErrorBox({ msg }: { msg: string }) {
   return (
     <motion.div
+      role="alert"
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       className="bg-red-500/10 border border-red-500/40 rounded-lg p-3 flex items-start gap-2"
@@ -93,19 +83,27 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [confirmPass, setConfirmPass] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [recoveryUserId, setRecoveryUserId] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const el = dialog.current;
+    if (isOpen && el && !el.open) el.showModal();
+    else if (!isOpen && el?.open) el.close();
+  }, [isOpen]);
 
   const { login, signup, verifyOtp, sendForgotOtp, updatePassword } = useAuth();
-  const { t } = useLang();
 
   const go = (s: Screen, d = 1) => { setDir(d); setError(''); setOtp(''); setScreen(s); };
 
   const reset = () => {
     setScreen('login'); setDir(1);
     setEmail(''); setPassword(''); setName('');
-    setOtp(''); setNewPass(''); setConfirmPass(''); setError('');
+    setOtp(''); setNewPass(''); setConfirmPass(''); setError(''); setRecoveryUserId('');
   };
 
-  const handleClose = () => { reset(); onClose(); };
+  const handleClose = () => { if (!loading) close(); };
+  const close = () => { reset(); onClose(); };
 
   const wrap = async (fn: () => Promise<void>) => {
     setError(''); setLoading(true);
@@ -118,7 +116,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
     e.preventDefault();
     wrap(async () => {
       const r = await login(email, password);
-      if (r.success) handleClose();
+      if (r.success) close();
       else setError(r.error || 'Login failed');
     });
   };
@@ -129,17 +127,17 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
     if (!name.trim()) { setError('Name is required'); return; }
     wrap(async () => {
       const r = await signup(email, password, name);
-      if (r.success) go('verify-signup');
+      if (r.success) r.needsConfirmation ? go('verify-signup') : close();
       else setError(r.error || 'Signup failed');
     });
   };
 
   // ── Verify signup OTP ──
   const handleVerifySignup = async () => {
-    if (otp.length < 8) { setError('Enter the full 8-digit code'); return; }
+    if (!validOtp(otp)) { setError('Enter the 6-digit code from your email.'); return; }
     wrap(async () => {
-      const r = await verifyOtp(email, otp, 'signup');
-      if (r.success) handleClose();
+      const r = await verifyOtp(email.trim(), otp, 'signup');
+      if (r.success) close();
       else setError(r.error || 'Invalid code');
     });
   };
@@ -156,10 +154,13 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
 
   // ── Forgot — verify OTP ──
   const handleForgotOtp = async () => {
-    if (otp.length < 8) { setError('Enter the full 8-digit code'); return; }
+    if (!validOtp(otp)) { setError('Enter the 6-digit code from your email.'); return; }
     wrap(async () => {
-      const r = await verifyOtp(email, otp, 'email');
-      if (r.success) go('forgot-newpass');
+      const r = await verifyOtp(email.trim(), otp, 'recovery');
+      if (r.success && r.userId) {
+        setRecoveryUserId(r.userId);
+        go('forgot-newpass');
+      }
       else setError(r.error || 'Invalid code');
     });
   };
@@ -170,8 +171,11 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
     if (newPass.length < 6) { setError('Password must be at least 6 characters'); return; }
     if (newPass !== confirmPass) { setError('Passwords do not match'); return; }
     wrap(async () => {
-      const r = await updatePassword(newPass);
-      if (r.success) handleClose();
+      const r = await updatePassword(newPass, recoveryUserId);
+      if (r.success) {
+        setNewPass(''); setConfirmPass(''); setRecoveryUserId('');
+        go('reset-done');
+      }
       else setError(r.error || 'Failed to update password');
     });
   };
@@ -183,6 +187,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
     'forgot-email': 'Forgot Password',
     'forgot-otp': 'Enter Code',
     'forgot-newpass': 'New Password',
+    'reset-done': 'Password updated',
   };
 
   const canGoBack: Partial<Record<Screen, Screen>> = {
@@ -192,34 +197,24 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
-            onClick={handleClose}
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.92, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.92, y: 20 }}
-            transition={{ type: 'spring', stiffness: 280, damping: 26 }}
-            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md z-50 px-4"
-          >
-            <div className="bg-black rounded-2xl shadow-2xl border border-yellow-500/30 overflow-hidden">
+    <dialog ref={dialog} aria-labelledby="auth-title" onCancel={e => { e.preventDefault(); handleClose(); }}
+      onClick={e => { if (e.target === e.currentTarget) handleClose(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-transparent p-0 text-white shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-sm">
+      <div className="rounded-3xl border border-transparent [background:linear-gradient(#2c2014,#141311_48%,#101010)_padding-box,var(--gold-frame-gradient)_border-box] inset-shadow-gold-edge forced-colors:border-[CanvasText]">
               {/* Top bar */}
               <div className="flex items-center justify-between px-6 pt-6 pb-4">
                 <div className="flex items-center gap-2">
                   {canGoBack[screen] && (
-                    <button onClick={() => go(canGoBack[screen]!, -1)} className="text-white/40 hover:text-yellow-400 transition-colors mr-1">
+                    <button type="button" aria-label="Go back" disabled={loading} onClick={() => go(canGoBack[screen]!, -1)} className="grid size-11 place-items-center rounded-xl text-zinc-300 hover:text-yellow-300">
                       <ArrowLeft className="w-5 h-5" />
                     </button>
                   )}
-                  <h2 className="text-2xl font-bold text-white">{screenTitle[screen]}</h2>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-widest text-yellow-300">AroStall account</p>
+                    <h2 id="auth-title" className="text-2xl font-bold text-white">{screenTitle[screen]}</h2>
+                  </div>
                 </div>
-                <button onClick={handleClose} className="text-white/40 hover:text-yellow-400 transition-colors">
+                <button type="button" aria-label="Close account dialog" disabled={loading} onClick={handleClose} className="grid size-11 shrink-0 place-items-center rounded-xl text-zinc-300 hover:text-yellow-300">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -242,17 +237,17 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                       <form onSubmit={handleLogin} className="space-y-4">
                         <div className="relative">
                           <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-yellow-500/60" />
-                          <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                          <input type="email" aria-label="Email address" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
                             className={inputCls} placeholder="your@email.com" required />
                         </div>
                         <div className="relative">
                           <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-yellow-500/60" />
-                          <input type="password" value={password} onChange={e => setPassword(e.target.value)}
+                          <input type="password" aria-label="Password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
                             className={inputCls} placeholder="••••••••" required minLength={6} />
                         </div>
                         <div className="text-right -mt-1">
                           <button type="button" onClick={() => go('forgot-email')}
-                            className="text-yellow-400/70 hover:text-yellow-400 text-xs transition-colors">
+                            className={textButton}>
                             Forgot password?
                           </button>
                         </div>
@@ -260,9 +255,9 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                         <button type="submit" disabled={loading} className={btnPrimary}>
                           {loading ? 'Logging in...' : 'Login'}
                         </button>
-                        <p className="text-center text-sm text-white/40 pt-1">
+                        <p className="text-center text-sm text-zinc-300 pt-1">
                           {t.dontHaveAccount.split('?')[0] ?? "Don't have an account"}?{' '}
-                          <button type="button" onClick={() => go('signup')} className="text-yellow-400 hover:text-yellow-300 transition-colors">
+                          <button type="button" onClick={() => go('signup')} className={textButton}>
                             Sign up
                           </button>
                         </p>
@@ -275,26 +270,26 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                       <form onSubmit={handleSignup} className="space-y-4">
                         <div className="relative">
                           <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-yellow-500/60" />
-                          <input type="text" value={name} onChange={e => setName(e.target.value)}
+                          <input type="text" aria-label="Name" autoComplete="name" value={name} onChange={e => setName(e.target.value)}
                             className={inputCls} placeholder="Your name" required />
                         </div>
                         <div className="relative">
                           <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-yellow-500/60" />
-                          <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                          <input type="email" aria-label="Email address" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
                             className={inputCls} placeholder="your@email.com" required />
                         </div>
                         <div className="relative">
                           <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-yellow-500/60" />
-                          <input type="password" value={password} onChange={e => setPassword(e.target.value)}
+                          <input type="password" aria-label="New password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}
                             className={inputCls} placeholder="••••••••" required minLength={6} />
                         </div>
                         {error && <ErrorBox msg={error} />}
                         <button type="submit" disabled={loading} className={btnPrimary}>
                           {loading ? 'Creating account...' : 'Sign Up'}
                         </button>
-                        <p className="text-center text-sm text-white/40 pt-1">
+                        <p className="text-center text-sm text-zinc-300 pt-1">
                           {t.haveAccount.split('?')[0] ?? 'Have an account'}?{' '}
-                          <button type="button" onClick={() => go('login', -1)} className="text-yellow-400 hover:text-yellow-300 transition-colors">
+                          <button type="button" onClick={() => go('login', -1)} className={textButton}>
                             Login
                           </button>
                         </p>
@@ -304,35 +299,35 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
 
                     {/* ── VERIFY SIGNUP OTP ── */}
                     {screen === 'verify-signup' && (
-                      <div className="space-y-6">
+                      <form className="space-y-5" onSubmit={e => { e.preventDefault(); void handleVerifySignup(); }}>
                         <div className="text-center">
                           <div className="w-14 h-14 bg-yellow-500/10 border border-yellow-500/30 rounded-full flex items-center justify-center mx-auto mb-3">
                             <ShieldCheck className="w-7 h-7 text-yellow-400" />
                           </div>
-                          <p className="text-white/50 text-sm">We sent an 8-digit code to</p>
-                          <p className="text-yellow-400 font-semibold">{email}</p>
+                          <p className="text-zinc-300 text-sm">Enter the confirmation code sent to</p>
+                          <p className="break-all text-yellow-300 font-semibold">{email}</p>
                         </div>
-                        <OtpInput value={otp} onChange={setOtp} />
+                        <OtpInput value={otp} onChange={setOtp} disabled={loading} />
                         {error && <ErrorBox msg={error} />}
-                        <button onClick={handleVerifySignup} disabled={loading} className={btnPrimary}>
+                        <button type="submit" disabled={loading} className={btnPrimary}>
                           {loading ? 'Verifying...' : 'Verify & Create Account'}
                         </button>
-                        <p className="text-center text-xs text-white/30">
+                        <p className="text-center text-sm text-zinc-300">
                           Didn't receive it?{' '}
-                          <button type="button" onClick={() => go('signup', -1)} className="text-yellow-400/70 hover:text-yellow-400 transition-colors">
+                          <button type="button" onClick={() => go('signup', -1)} className={textButton}>
                             Go back
                           </button>
                         </p>
-                      </div>
+                      </form>
                     )}
 
                     {/* ── FORGOT — ENTER EMAIL ── */}
                     {screen === 'forgot-email' && (
                       <form onSubmit={handleForgotSend} className="space-y-4">
-                        <p className="text-white/50 text-sm pb-1">Enter your email and we'll send you an 8-digit reset code.</p>
+                        <p className="text-zinc-300 text-sm pb-1">Enter the email address associated with your AroStall account.</p>
                         <div className="relative">
                           <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-yellow-500/60" />
-                          <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                          <input type="email" aria-label="Account email address" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
                             className={inputCls} placeholder="your@email.com" required />
                         </div>
                         {error && <ErrorBox msg={error} />}
@@ -344,40 +339,40 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
 
                     {/* ── FORGOT — ENTER OTP ── */}
                     {screen === 'forgot-otp' && (
-                      <div className="space-y-6">
+                      <form className="space-y-5" onSubmit={e => { e.preventDefault(); void handleForgotOtp(); }}>
                         <div className="text-center">
                           <div className="w-14 h-14 bg-yellow-500/10 border border-yellow-500/30 rounded-full flex items-center justify-center mx-auto mb-3">
                             <KeyRound className="w-7 h-7 text-yellow-400" />
                           </div>
-                          <p className="text-white/50 text-sm">Enter the 8-digit code sent to</p>
-                          <p className="text-yellow-400 font-semibold">{email}</p>
+                          <p className="text-zinc-300 text-sm">If an account exists, look for a password reset code sent to</p>
+                          <p className="break-all text-yellow-300 font-semibold">{email}</p>
                         </div>
-                        <OtpInput value={otp} onChange={setOtp} />
+                        <OtpInput value={otp} onChange={setOtp} disabled={loading} />
                         {error && <ErrorBox msg={error} />}
-                        <button onClick={handleForgotOtp} disabled={loading} className={btnPrimary}>
+                        <button type="submit" disabled={loading} className={btnPrimary}>
                           {loading ? 'Verifying...' : 'Verify Code'}
                         </button>
-                        <p className="text-center text-xs text-white/30">
+                        <p className="text-center text-sm text-zinc-300">
                           Didn't receive it?{' '}
-                          <button type="button" onClick={() => go('forgot-email', -1)} className="text-yellow-400/70 hover:text-yellow-400 transition-colors">
-                            Resend
+                          <button type="button" onClick={() => go('forgot-email', -1)} className={textButton}>
+                            Request another code
                           </button>
                         </p>
-                      </div>
+                      </form>
                     )}
 
                     {/* ── FORGOT — NEW PASSWORD ── */}
                     {screen === 'forgot-newpass' && (
                       <form onSubmit={handleNewPass} className="space-y-4">
-                        <p className="text-white/50 text-sm pb-1">Choose a new password for your account.</p>
+                        <p className="text-zinc-300 text-sm pb-1">Choose a new password for your account.</p>
                         <div className="relative">
                           <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-yellow-500/60" />
-                          <input type="password" value={newPass} onChange={e => setNewPass(e.target.value)}
+                          <input type="password" aria-label="New password" autoComplete="new-password" value={newPass} onChange={e => setNewPass(e.target.value)}
                             className={inputCls} placeholder="New password" required minLength={6} />
                         </div>
                         <div className="relative">
                           <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-yellow-500/60" />
-                          <input type="password" value={confirmPass} onChange={e => setConfirmPass(e.target.value)}
+                          <input type="password" aria-label="Confirm new password" autoComplete="new-password" value={confirmPass} onChange={e => setConfirmPass(e.target.value)}
                             className={inputCls} placeholder="Confirm password" required minLength={6} />
                         </div>
                         {error && <ErrorBox msg={error} />}
@@ -386,14 +381,17 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                         </button>
                       </form>
                     )}
+                    {screen === 'reset-done' && (
+                      <div className="space-y-4">
+                        <p role="status" className="text-sm text-zinc-300">Your new password is saved. Use it the next time you sign in.</p>
+                        <button type="button" onClick={handleClose} className={btnPrimary}>Done</button>
+                      </div>
+                    )}
 
                   </motion.div>
                 </AnimatePresence>
               </div>
-            </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+      </div>
+    </dialog>
   );
 }

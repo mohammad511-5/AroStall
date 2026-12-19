@@ -1,16 +1,15 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { supabase, UserProfile } from '../lib/supabase';
-import { projectId } from '/utils/supabase/info';
 
 interface AuthContextType {
   user: UserProfile | null;
   accessToken: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  signup: (email: string, password: string, name: string) => Promise<{ success: boolean; error?: string }>;
-  verifyOtp: (email: string, token: string, type: 'signup' | 'email') => Promise<{ success: boolean; error?: string }>;
+  signup: (email: string, password: string, name: string) => Promise<{ success: boolean; needsConfirmation?: boolean; error?: string }>;
+  verifyOtp: (email: string, token: string, type: 'signup' | 'recovery') => Promise<{ success: boolean; userId?: string; error?: string }>;
   sendForgotOtp: (email: string) => Promise<{ success: boolean; error?: string }>;
-  updatePassword: (password: string) => Promise<{ success: boolean; error?: string }>;
+  updatePassword: (password: string, recoveryUserId: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
 }
 
@@ -94,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // Email confirmation required — treat as success but not logged in
       if (data.user) {
-        return { success: true };
+        return { success: true, needsConfirmation: true };
       }
 
       return { success: false, error: 'Signup failed' };
@@ -115,15 +114,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function verifyOtp(email: string, token: string, type: 'signup' | 'email') {
+  async function verifyOtp(email: string, token: string, type: 'signup' | 'recovery') {
     try {
       const { data, error } = await supabase.auth.verifyOtp({ email, token, type });
       if (error) return { success: false, error: error.message };
-      if (data.session) {
-        setAccessToken(data.session.access_token);
-        await fetchUserProfile(data.session.access_token);
-      }
-      return { success: true };
+      if (!data.session?.user) return { success: false, error: 'Could not verify this code. Request a new one and try again.' };
+      return { success: true, userId: data.session.user.id };
     } catch {
       return { success: false, error: 'Verification failed' };
     }
@@ -131,10 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function sendForgotOtp(email: string) {
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: { shouldCreateUser: false },
-      });
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
       if (error) return { success: false, error: error.message };
       return { success: true };
     } catch {
@@ -142,8 +135,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function updatePassword(password: string) {
+  async function updatePassword(password: string, recoveryUserId: string) {
     try {
+      const { data } = await supabase.auth.getSession();
+      if (!recoveryUserId || data.session?.user.id !== recoveryUserId) {
+        return { success: false, error: 'Your recovery session changed. Close this form and request a new code.' };
+      }
       const { error } = await supabase.auth.updateUser({ password });
       if (error) return { success: false, error: error.message };
       return { success: true };
@@ -167,7 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 const noop = async () => ({ success: false, error: 'Not initialized' });
 
-export function useAuth() {
+export function useAuth(): AuthContextType {
   const context = useContext(AuthContext);
   if (context === undefined) {
     return {

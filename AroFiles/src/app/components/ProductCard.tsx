@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ShoppingCart, Package } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { Product } from '../App';
@@ -10,7 +11,8 @@ interface ProductCardProps {
 
 export function ProductCard({ product, onAddToCart }: ProductCardProps) {
   const { currency } = useCurrency();
-  const isOutOfStock = product.stockLabel === 'Out of Stock';
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+  const isOutOfStock = product.stock != null ? product.stock <= 0 : /out of stock|sold out/i.test(product.stockLabel ?? '');
 
   const displayPrice = currency === 'USD' && product.priceUsd
     ? `$${product.priceUsd.toLocaleString()}`
@@ -22,37 +24,39 @@ export function ProductCard({ product, onAddToCart }: ProductCardProps) {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, type: 'spring', stiffness: 140 }}
       whileHover={{ y: -5, transition: { type: 'spring', stiffness: 400, damping: 24 } }}
-      className="group relative bg-zinc-900/50 rounded-2xl overflow-hidden border border-white/[0.07] hover:border-yellow-500/25 transition-colors duration-300"
+      className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-neutral-900 to-neutral-950 shadow-lg shadow-black/25 transition-colors duration-300 hover:border-[color:var(--catalog-edge)] forced-colors:border-[CanvasText]"
       style={{ backdropFilter: 'blur(4px)' }}
     >
       {/* Hover glow */}
       <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none rounded-2xl" style={{
-        background: 'radial-gradient(ellipse at 50% 0%, rgba(234,179,8,0.06) 0%, transparent 70%)',
+        background: 'radial-gradient(ellipse at 50% 0%, #ffffff0a, transparent 70%)',
       }} />
 
       {/* Image */}
-      <div className="relative h-32 sm:h-44 overflow-hidden bg-zinc-900">
-        <img
+      <div className="relative aspect-[16/10] overflow-hidden bg-neutral-900">
+        {product.image && failedImage !== product.image ? <img
           src={product.image}
           alt={product.name}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-80 group-hover:opacity-100"
-        />
+          loading="lazy"
+          onError={() => setFailedImage(product.image)}
+          className="w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-500"
+        /> : <div className="grid h-full place-items-center text-[color:var(--catalog-accent)]" role="img" aria-label="Product image unavailable"><Package className="size-8" /></div>}
         {/* Bottom gradient */}
         <div className="absolute inset-0 bg-gradient-to-t from-zinc-900/80 via-transparent to-transparent" />
 
         {/* Stock badge */}
-        {product.stockLabel && (
+        {(product.stockLabel || isOutOfStock) && (
           <div className={`absolute top-3 left-3 text-xs font-bold px-2.5 py-1 rounded-full leading-none ${
             isOutOfStock
-              ? 'bg-red-500/85 text-white'
-              : 'bg-emerald-500/85 text-white'
+              ? 'bg-red-950 text-red-100'
+              : 'bg-emerald-950 text-emerald-100'
           }`} style={{ backdropFilter: 'blur(6px)' }}>
-            {product.stockLabel}
+            {isOutOfStock ? 'Sold out' : product.stockLabel}
           </div>
         )}
 
         {/* Low stock warning (for items without stockLabel) */}
-        {product.stock != null && product.stock < 10 && !product.stockLabel && (
+        {product.stock != null && product.stock < 10 && !product.stockLabel && !isOutOfStock && (
           <div className="absolute top-3 right-3 bg-black/60 text-yellow-400 text-xs px-2 py-1 rounded-full font-medium border border-yellow-500/30 flex items-center gap-1" style={{ backdropFilter: 'blur(6px)' }}>
             <Package className="w-3 h-3" />
             {product.stock} left
@@ -61,24 +65,24 @@ export function ProductCard({ product, onAddToCart }: ProductCardProps) {
 
         {/* Subcategory chip */}
         {product.subcategory && (
-          <div className="absolute bottom-3 right-3 bg-black/60 text-yellow-400/70 text-[10px] font-bold px-2.5 py-1 rounded-full tracking-wide border border-yellow-500/20" style={{ backdropFilter: 'blur(6px)' }}>
+          <div className="absolute bottom-3 right-3 max-w-[calc(100%-1.5rem)] truncate rounded-full border border-white/15 bg-neutral-950 px-2.5 py-1 text-xs font-semibold text-neutral-200">
             {product.subcategory}
           </div>
         )}
       </div>
 
       {/* Content */}
-      <div className="p-3 sm:p-4">
-        <h3 className="text-white/90 font-semibold text-xs sm:text-sm leading-snug mb-0.5 sm:mb-1 line-clamp-2 group-hover:text-white transition-colors">
+      <div className="flex flex-1 flex-col p-3 sm:p-4">
+        <h3 className="text-stone-100 font-semibold text-sm sm:text-base leading-snug mb-1 break-words">
           {product.name}
         </h3>
-        <p className="text-white/30 text-[10px] sm:text-xs mb-3 sm:mb-4 line-clamp-1">{product.description}</p>
+        <p className="text-stone-300 text-sm mb-3 sm:mb-4 line-clamp-2">{product.description}</p>
 
-        <div className="flex items-center justify-between gap-1 sm:gap-2">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
           <div className="min-w-0">
-            <span className="text-yellow-400 font-bold text-sm sm:text-lg leading-none">{displayPrice}</span>
+            <span className="text-sm font-bold leading-none text-[color:var(--catalog-accent)] sm:text-lg">{displayPrice}</span>
             {currency === 'BDT' && product.priceUsd && (
-              <span className="text-white/25 text-[10px] sm:text-[11px] ml-1 hidden sm:inline">${product.priceUsd}</span>
+              <span className="text-stone-300 text-sm ml-1 hidden sm:inline">${product.priceUsd}</span>
             )}
           </div>
 
@@ -87,13 +91,14 @@ export function ProductCard({ product, onAddToCart }: ProductCardProps) {
             whileTap={isOutOfStock ? {} : { scale: 0.94 }}
             onClick={() => !isOutOfStock && onAddToCart(product)}
             disabled={isOutOfStock}
-            className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold transition-all duration-200 flex-none ${
+            aria-label={isOutOfStock ? `${product.name} is sold out` : `Add ${product.name} to cart`}
+            className={`flex min-h-11 items-center gap-1.5 px-3 rounded-xl text-sm font-bold transition-colors flex-none ${
               isOutOfStock
-                ? 'bg-white/[0.04] text-white/20 cursor-not-allowed'
-                : 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/25 hover:bg-yellow-500 hover:text-black hover:border-yellow-500 hover:shadow-md hover:shadow-yellow-500/20'
+                ? 'bg-white/[0.06] text-stone-300 cursor-not-allowed'
+                : 'border border-white/15 bg-neutral-800 text-neutral-100 hover:border-[color:var(--catalog-edge)] hover:bg-neutral-700'
             }`}
           >
-            <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+            <ShoppingCart className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${isOutOfStock ? '' : 'text-[color:var(--catalog-accent)]'}`} />
             <span className="hidden sm:inline">{isOutOfStock ? 'Sold Out' : 'Add'}</span>
             <span className="sm:hidden">{isOutOfStock ? 'Out' : 'Add'}</span>
           </motion.button>

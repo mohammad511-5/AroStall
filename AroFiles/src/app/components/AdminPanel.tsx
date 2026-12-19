@@ -8,6 +8,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from '../../lib/supabase';
 import { useSettings, SETTING_DEFAULTS } from '../../contexts/SettingsContext';
+import { DiscordLogo } from './DiscordLogo';
 
 const ADMIN_PASSWORD = 'ARO_ADMIN_9f3k2p';
 const CATEGORIES = ['ROBUX', 'INGAME CURRENCIES', 'ACCOUNTS', 'LIMITEDS'] as const;
@@ -605,8 +606,12 @@ export function AdminPanel({ isOpen, onClose }: AdminPanelProps) {
 
   const SettingsField = ({ label, settingKey, type = 'text', placeholder = '' }: { label: string; settingKey: string; type?: string; placeholder?: string }) => (
     <div>
-      <label className="text-white/35 text-xs mb-1.5 block">{label}</label>
-      <input type={type} className={inputCls} placeholder={placeholder}
+      {settingKey === 'discord_url' ? (
+        <label htmlFor="admin-discord-url" className="mb-1.5 flex items-center gap-2 text-sm text-stone-300">
+          <DiscordLogo className="size-4" />{label}
+        </label>
+      ) : <label className="text-white/35 text-xs mb-1.5 block">{label}</label>}
+      <input id={settingKey === 'discord_url' ? 'admin-discord-url' : undefined} type={type} className={inputCls} placeholder={placeholder}
         value={localSettings[settingKey] ?? ''}
         onChange={e => setLocalSettings(prev => ({ ...prev, [settingKey]: e.target.value }))} />
     </div>
@@ -651,10 +656,10 @@ export function AdminPanel({ isOpen, onClose }: AdminPanelProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 16 }}
             transition={{ type: 'spring', stiffness: 280, damping: 28 }}
-            className="fixed inset-3 sm:inset-6 bg-gradient-to-b from-zinc-950 to-black border border-white/[0.08] rounded-2xl z-[60] flex flex-col shadow-2xl shadow-black/60 overflow-hidden"
+            className="fixed inset-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-frame-edge bg-gradient-to-b from-[#20170e] to-[#0e0b08] shadow-gold-lift sm:inset-6"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 flex-shrink-0 border-b border-white/[0.07]">
+            <div className="flex shrink-0 items-center justify-between border-b border-frame-edge bg-gradient-to-r from-[#422c1a] to-[#21170f] px-5 py-4 inset-shadow-gold-edge">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-yellow-500/15 flex items-center justify-center">
                   <Lock className="w-4 h-4 text-yellow-400" />
@@ -1404,11 +1409,8 @@ create table if not exists reviews (
   content text not null,
   created_at timestamptz default now()
 );
-alter table reviews enable row level security;
-create policy "public_read" on reviews
-  for select using (true);
-create policy "public_insert" on reviews
-  for insert with check (true);`}
+-- Apply supabase/migrations/20260724000000_verified_customer_reviews.sql
+-- to keep reviews public to read and restrict posting to verified buyers.`}
                       </code>
                     </div>
                   </div>

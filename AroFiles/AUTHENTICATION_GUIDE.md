@@ -1,5 +1,19 @@
 # Authentication System Guide
 
+## Configure the live Supabase authentication emails
+
+The storefront uses Supabase Auth directly. In your Supabase project, go to **Authentication → Email Templates** and configure these separately:
+
+| Template | Subject | Example body |
+| --- | --- | --- |
+| Confirm signup | Verify your AroStall email | `<p>Enter this code in AroStall to confirm your email: <strong>{{ .Token }}</strong>.</p><p>If you did not sign up, you can ignore this email.</p>` |
+| Reset password | Reset your AroStall password | `<p>Enter this code in AroStall to reset your password: <strong>{{ .Token }}</strong>.</p><p>If you did not request this reset, you can ignore this email.</p>` |
+| Password changed (if enabled) | Your AroStall password was changed | `<p>Your password has been changed. If you did not make this change, contact AroStall support.</p>` |
+
+Use `{{ .Token }}` in both code templates, not a link-only `{{ .ConfirmationURL }}` template. Under **Authentication → Sign In / Providers → Email**, set **Email OTP length** to **6** to match the storefront's six-digit input. Save, then request fresh codes to test both signup and recovery. Codes already sent won't change; do not truncate them. These dashboard settings are not deployed by this repository.
+
+The Edge Function notes below describe older endpoints, not the current storefront's email flow.
+
 ## Overview
 
 This Roblox Shop includes a complete authentication system with:

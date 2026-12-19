@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, User, LogOut, Package, Clock, CheckCircle, Truck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useLang } from '../../contexts/LanguageContext';
+import { storefrontCopy as t } from '../storefrontCopy';
 import { supabase } from '../../lib/supabase';
 
 interface Order {
@@ -24,7 +24,6 @@ interface UserDashboardProps {
 
 export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
   const { user, logout, accessToken } = useAuth();
-  const { t } = useLang();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -87,15 +86,16 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
         animate={{ x: 0 }}
         exit={{ x: "100%" }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className="fixed right-0 top-0 h-full w-full max-w-2xl bg-black shadow-2xl shadow-yellow-500/10 z-50 overflow-y-auto border-l border-yellow-500/30">
-        <div className="p-6 border-b border-yellow-500/20 flex items-center justify-between sticky top-0 bg-black/90 backdrop-blur-sm">
+        className="fixed right-0 top-0 z-50 h-dvh w-full max-w-2xl overflow-y-auto border-l border-frame-edge bg-[#12110f] shadow-gold-lift inset-shadow-gold-edge sm:rounded-l-3xl">
+        <div className="sticky top-0 flex items-center justify-between border-b border-frame-edge bg-gradient-to-r from-[#422c1a] to-[#21170f] px-5 py-4 inset-shadow-gold-edge">
           <h2 className="text-2xl font-bold text-white flex items-center gap-2">
             <User className="w-6 h-6 text-yellow-400" />
             {t.accountDashboard}
           </h2>
           <button
             onClick={onClose}
-            className="text-white/50 hover:text-yellow-400 transition-colors"
+            aria-label="Close account dashboard"
+            className="grid size-11 shrink-0 place-items-center rounded-xl text-stone-300 hover:text-yellow-300"
           >
             <X className="w-6 h-6" />
           </button>
@@ -103,7 +103,7 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
 
         <div className="p-6 space-y-6">
           {/* User Profile */}
-          <div className="bg-white/5 rounded-xl p-6 border border-yellow-500/20">
+          <div className="bg-[#1b1711] rounded-2xl p-5 sm:p-6 border border-amber-200/15">
             <h3 className="text-xl font-semibold text-yellow-400 mb-4">{t.profileInfo}</h3>
             <div className="space-y-3">
               <div>
@@ -112,7 +112,7 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
               </div>
               <div>
                 <p className="text-white/50 text-sm">{ t.email }</p>
-                <p className="text-white text-lg">{user?.email}</p>
+                <p className="break-all text-white text-lg">{user?.email}</p>
               </div>
               <div>
                 <p className="text-white/50 text-sm">{t.memberSince}</p>
