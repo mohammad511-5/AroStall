@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { ShoppingCart, Coins, X, AlertTriangle, Lock, ShieldCheck } from 'lucide-react';
+import { ShoppingCart, Coins, Gift, AlertTriangle, Lock, LockOpen, ShieldCheck, User, Check } from 'lucide-react';
 import { Link } from 'react-router';
 import { motion, AnimatePresence } from 'motion/react';
 import { storefrontCopy as t } from '../storefrontCopy';
@@ -9,19 +9,26 @@ import robuxIcon from '../../imports/ea98f8c6c438d2d8136a6751282a153c6b28b892.pn
 import type { Product } from '../App';
 import { CategoryArtwork } from './CategoryArtwork';
 import { useAuth } from '../../contexts/AuthContext';
+import { robuxCap, type RobuxDelivery } from '../robuxDelivery';
 
 interface RobuxSelectorProps {
   onAddToCart: (product: Product) => void;
+  delivery: RobuxDelivery;
+  onDeliveryChange: (delivery: RobuxDelivery) => void;
 }
 
-export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
+const giftAction = 'group flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold motion-safe:transition-[translate,scale,background-color,border-color,box-shadow] motion-safe:duration-200 motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0 motion-safe:active:scale-[.97]';
+
+export function RobuxSelector({ onAddToCart, delivery, onDeliveryChange }: RobuxSelectorProps) {
   const { primeVerified } = useAuth();
-  const maxAmount = primeVerified ? 5000 : 500;
+  const maxAmount = robuxCap(delivery, primeVerified);
+  const giftDialog = useRef<HTMLDialogElement>(null);
+  const capMessage = maxAmount === 5000 ? 'The maximum per order is 5,000 Robux.' : delivery === 'self'
+    ? 'Verify your account to buy more than 500 Robux.' : 'This gift is limited to 500 Robux unless the recipient can receive 5,000 at once.';
   const [selectedAmount, setRobuxAmount] = useState(500);
   const robuxAmount = Math.min(selectedAmount, maxAmount);
   const [customInput, setCustomInput] = useState<string>();
   const [limitMessage, setLimitMessage] = useState('');
-  const [showWarning, setShowWarning] = useState(false);
   const { currency } = useCurrency();
   const { settings } = useSettings();
   const rateBdt = Number(settings.robux_rate_bdt) || 850;
@@ -52,12 +59,12 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
     ? Math.round((robuxAmount / 1000) * rateUsd * 100) / 100
     : Math.round((robuxAmount / 1000) * rateBdt);
 
-  const handleAddToCart = () => {
-    if (robuxAmount > 500) {
-      setShowWarning(true);
-    } else {
-      addToCart();
-    }
+  const selectDelivery = (next: RobuxDelivery) => {
+    onDeliveryChange(next);
+    setRobuxAmount(amount => Math.min(amount, robuxCap(next, primeVerified)));
+    setCustomInput(undefined);
+    setLimitMessage('');
+    giftDialog.current?.close();
   };
 
   const addToCart = () => {
@@ -74,7 +81,6 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
       image: robuxIcon,
     };
     onAddToCart(product);
-    setShowWarning(false);
   };
 
   return (
@@ -99,11 +105,41 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
           </div>
 
           <div className="space-y-8">
+            <fieldset>
+              <legend className="mb-3 text-sm font-semibold text-stone-100">Who is this Robux order for?</legend>
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                {([{ label: 'For myself', detail: 'Use my Roblox account', icon: User, selected: delivery === 'self', opensDialog: false, action: () => selectDelivery('self') },
+                  { label: 'Someone else', detail: 'Send Robux as a gift', icon: Gift, selected: delivery !== 'self', opensDialog: true, action: () => giftDialog.current?.showModal() }]).map(({ label, detail, icon: Icon, selected, opensDialog, action }) => (
+                  <button key={label} type="button" aria-pressed={selected} aria-haspopup={opensDialog ? 'dialog' : undefined} onClick={action} className={`group relative flex min-h-28 min-w-0 flex-col items-start gap-2 rounded-2xl border p-3 text-left motion-safe:transition-[translate,scale,border-color,box-shadow,background-color] motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 motion-safe:active:scale-[.98] sm:flex-row sm:items-center sm:gap-3 sm:p-4 ${selected ? 'border-amber-300/65 bg-[#292014] shadow-[inset_0_1px_0_#ffda6533] hover:border-amber-200' : 'border-white/15 bg-neutral-950 hover:border-stone-400 hover:bg-neutral-900'}`}>
+                    <span className={`grid size-9 shrink-0 place-items-center rounded-xl border motion-safe:transition-transform motion-safe:group-hover:-rotate-6 motion-safe:group-hover:scale-110 ${selected ? 'border-amber-300/40 bg-amber-300/10 text-amber-200' : 'border-white/15 bg-neutral-900 text-stone-200'}`}><Icon aria-hidden="true" className="size-4" /></span>
+                    <span className="min-w-0 space-y-1">
+                      <span className={`block text-sm font-bold ${selected ? 'text-amber-100' : 'text-stone-100'}`}>{label}</span>
+                      <span className="block text-sm leading-tight text-stone-300">{detail}</span>
+                    </span>
+                    <span aria-hidden="true" className={`absolute right-2 top-2 grid size-5 place-items-center rounded-full border sm:right-3 sm:top-3 ${selected ? 'border-amber-300 bg-amber-300 text-neutral-950' : 'border-white/25'}`}>
+                      {selected && <Check className="size-3.5" strokeWidth={3} />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div role="status">
+                <AnimatePresence initial={false} mode="popLayout">
+                  {delivery !== 'self' && <motion.p key={delivery} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }} className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200/20 bg-[#211b13] p-3 text-sm text-stone-200">
+                    {delivery === 'gift-eligible' ? <LockOpen aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-200" /> : <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-200" />}
+                    <span><strong className="text-amber-100">Gift limit: {maxAmount.toLocaleString()} Robux per order.</strong> Enter the recipient’s username at checkout.</span>
+                  </motion.p>}
+                </AnimatePresence>
+              </div>
+            </fieldset>
             {/* Display Section */}
-            <div className="rounded-2xl border border-white/10 bg-neutral-950 p-4 sm:p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <p className="text-white/60 text-sm mb-1">{t.robuxAmount}</p>
+            <div className="overflow-hidden rounded-2xl border border-amber-200/20 bg-neutral-950 shadow-gold-lift">
+              <div className="grid grid-cols-2 divide-x divide-white/10 bg-gradient-to-br from-neutral-800/65 via-neutral-900 to-[#211a11]">
+                <div className="min-w-0 p-3 sm:p-5">
+                  <div className="mb-2 flex min-h-11 flex-wrap items-center content-center gap-x-2 gap-y-1 sm:min-h-7">
+                    <CategoryArtwork category="ROBUX" className="size-5 shrink-0 object-contain" fallback={<Coins aria-hidden="true" className="size-5 shrink-0 text-amber-200" />} />
+                    <p className="text-sm font-semibold text-stone-200">{t.robuxAmount}</p>
+                  </div>
+                  <div className="relative overflow-hidden py-0.5">
                   <AnimatePresence mode="popLayout">
                     <motion.p
                       key={robuxAmount}
@@ -111,14 +147,19 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
                       animate={{ y: 0, opacity: 1 }}
                       exit={{ y: 12, opacity: 0 }}
                       transition={{ type: "spring", stiffness: 300, damping: 22 }}
-                      className="text-4xl font-bold text-white"
+                      className="break-words text-[clamp(1.5rem,4.5vw,2.5rem)] font-bold leading-tight tracking-tight text-[#fff4dc] tabular-nums"
                     >
                       {robuxAmount.toLocaleString()}
                     </motion.p>
                   </AnimatePresence>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="text-white/60 text-sm mb-1">{t.price}</p>
+                <div className="min-w-0 p-3 text-right sm:p-5">
+                  <div className="mb-2 flex min-h-11 flex-wrap items-center content-center justify-end gap-x-2 gap-y-1 sm:min-h-7">
+                    <p className="text-sm font-semibold text-stone-200">{t.price}</p>
+                    <span className="rounded-md border border-amber-200/25 bg-amber-300/10 px-1.5 py-0.5 text-xs font-semibold leading-tight text-amber-100">{currency}</span>
+                  </div>
+                  <div className="relative overflow-hidden py-0.5">
                   <AnimatePresence mode="popLayout">
                     <motion.p
                       key={price}
@@ -126,15 +167,17 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
                       animate={{ y: 0, opacity: 1 }}
                       exit={{ y: 12, opacity: 0 }}
                       transition={{ type: "spring", stiffness: 300, damping: 22 }}
-                      className="text-4xl font-bold text-yellow-400"
+                      className="break-words text-[clamp(1.5rem,4.5vw,2.5rem)] font-bold leading-tight tracking-tight text-amber-200 tabular-nums"
                     >
                       {currency === 'USD' ? `$${price.toFixed(2)}` : `৳${price.toLocaleString()}`}
                     </motion.p>
                   </AnimatePresence>
+                  </div>
                 </div>
               </div>
-              <div className="rounded-lg border border-white/10 bg-neutral-900 px-4 py-2">
-                <p className="text-yellow-300 text-sm text-center">{currency === 'USD' ? `Rate: $${rateUsd} per 1,000 Robux` : `Rate: ৳${rateBdt} per 1,000 Robux`}</p>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-amber-200/15 bg-neutral-950 px-3 py-2.5 text-sm sm:px-5">
+                <span className="inline-flex items-center gap-2 font-semibold text-stone-200"><Coins aria-hidden="true" className="size-4 shrink-0 text-amber-200" /> Rate</span>
+                <span className="text-stone-300"><strong className="font-semibold text-amber-100 tabular-nums">{currency === 'USD' ? `$${rateUsd}` : `৳${rateBdt}`}</strong> per 1,000 Robux</span>
               </div>
             </div>
 
@@ -255,7 +298,7 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
                 onChange={(e) => {
                   const value = Number(e.target.value);
                   setCustomInput(e.target.value);
-                  setLimitMessage(value > maxAmount ? primeVerified ? 'The maximum per order is 5,000 Robux.' : 'Verify your account to buy more than 500 Robux.' : '');
+                  setLimitMessage(value > maxAmount ? capMessage : '');
                   if (Number.isInteger(value) && value >= 100 && value <= maxAmount) setRobuxAmount(value);
                 }}
                 onBlur={() => setCustomInput(undefined)}
@@ -272,12 +315,12 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
                 <button
                   key={amount}
                   aria-pressed={amount <= maxAmount && robuxAmount === amount}
-                  aria-label={amount > maxAmount ? `${amount.toLocaleString()} Robux, requires Prime verification` : `${amount.toLocaleString()} Robux`}
+                  aria-label={`${amount.toLocaleString()} Robux${amount > maxAmount ? ', locked' : ''}`}
                   onClick={() => {
-                    if (amount > maxAmount) { setLimitMessage('Verify your account to buy more than 500 Robux.'); return; }
+                    if (amount > maxAmount) { setLimitMessage(capMessage); return; }
                     setRobuxAmount(amount); setLimitMessage('');
                   }}
-                  className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-colors ${
+                  className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border text-sm font-semibold motion-safe:transition-[scale,translate,background-color,border-color,color] motion-safe:duration-200 motion-safe:hover:-translate-y-px motion-safe:active:scale-95 ${
                     amount <= maxAmount && robuxAmount === amount
                       ? 'border-amber-400/55 bg-neutral-800 text-amber-200'
                       : 'bg-white/5 text-white/70 border-white/10 hover:border-yellow-500/50 hover:text-yellow-400'
@@ -289,7 +332,7 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
               ))}
             </div>
             {limitMessage && <p role="status" className="text-sm text-amber-200">{limitMessage}</p>}
-            {!primeVerified && (
+            {delivery === 'self' && !primeVerified && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/25 bg-[#211a12] p-3">
                 <p className="text-sm text-stone-200">Prime is required for orders over 500 Robux.</p>
                 <Link to="/prime" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-300 px-3 text-sm font-bold text-neutral-950 hover:bg-amber-200"><ShieldCheck aria-hidden="true" className="size-4" /> Verify account</Link>
@@ -299,93 +342,26 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
-              onClick={handleAddToCart}
-              disabled={Boolean(limitMessage) || (customInput !== undefined && (!Number.isInteger(Number(customInput)) || Number(customInput) < 100))}
-              className="flex w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-neutral-800 py-4 text-lg font-bold text-white transition-colors hover:border-amber-400/55 hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-65"
+              onClick={addToCart}
+              disabled={customInput !== undefined && (!Number.isInteger(Number(customInput)) || Number(customInput) < 100 || Number(customInput) > maxAmount)}
+              className="flex w-full items-center justify-center gap-3 rounded-xl border border-amber-200/65 bg-gradient-to-br from-[#ffe284] via-[#ffc94e] to-[#efa733] px-3 py-4 text-base font-bold text-[#211506] inset-shadow-gold-button hover:shadow-[0_8px_20px_-10px_#ffca56a8] motion-safe:transition-shadow disabled:cursor-not-allowed disabled:border-white/15 disabled:bg-none disabled:bg-neutral-800 disabled:text-stone-300"
             >
-              <ShoppingCart className="size-6 text-amber-300" />
+              <ShoppingCart aria-hidden="true" className="size-5 shrink-0" />
               {t.addToCart} — {currency === 'USD' ? `$${price.toFixed(2)}` : `৳${price.toLocaleString()}`}
             </motion.button>
           </div>
         </div>
       </motion.div>
 
-      {/* Warning Modal */}
-      <AnimatePresence>
-        {showWarning && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50"
-              onClick={() => setShowWarning(false)}
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 20 }}
-              transition={{ type: "spring", stiffness: 280, damping: 26 }}
-              className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg z-50 px-4"
-            >
-              <div className="bg-zinc-950 border border-yellow-500/40 rounded-2xl shadow-2xl shadow-yellow-500/10 overflow-hidden">
-                {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-yellow-500/20 bg-yellow-500/5">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-5 h-5 text-yellow-400" />
-                    <span className="text-yellow-400 font-bold text-lg">📢 Robux+ Send Requirement</span>
-                  </div>
-                  <button onClick={() => setShowWarning(false)} className="text-white/40 hover:text-white transition-colors">
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-
-                {/* Body */}
-                <div className="px-6 py-5 space-y-4 max-h-[60vh] overflow-y-auto text-sm leading-relaxed">
-                  <p className="text-white/80">
-                    If you wish to purchase more than <span className="text-yellow-400 font-semibold">500 Robux</span> through the Robux+ Send method, you must enable either <span className="text-yellow-400 font-semibold">Two-Step Verification (2FA)</span> or <span className="text-yellow-400 font-semibold">Enhanced Protection</span> on your Roblox account before the transfer.
-                  </p>
-                  <p className="text-white/60">
-                    This is a Roblox security requirement. Accounts without one of these security features enabled are subject to lower Robux transfer limits and may not be eligible to receive larger Robux+ Send transfers.
-                  </p>
-                  <p className="text-white/80 font-medium">Before placing your order, please ensure you have:</p>
-                  <div className="space-y-2">
-                    <div className="flex items-start gap-2 bg-green-500/10 border border-green-500/20 rounded-lg px-4 py-2">
-                      <span className="text-green-400 mt-0.5">✅</span>
-                      <span className="text-white/80">Two-Step Verification (2FA) enabled  <span className="text-white/40">or</span></span>
-                    </div>
-                    <div className="flex items-start gap-2 bg-green-500/10 border border-green-500/20 rounded-lg px-4 py-2">
-                      <span className="text-green-400 mt-0.5">✅</span>
-                      <span className="text-white/80">Enhanced Protection enabled</span>
-                    </div>
-                  </div>
-                  <p className="text-white/50 text-xs">
-                    Failure to enable one of these features may delay your order or prevent us from completing the transfer. Thank you for your understanding!
-                  </p>
-                </div>
-
-                {/* Actions */}
-                <div className="px-6 py-5 border-t border-yellow-500/20 flex gap-3">
-                  <button
-                    onClick={() => setShowWarning(false)}
-                    className="flex-1 bg-white/5 hover:bg-white/10 text-white/70 border border-white/10 py-3 px-4 rounded-xl font-semibold transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.97 }}
-                    onClick={addToCart}
-                    className="flex-1 bg-gradient-to-r from-yellow-400 to-yellow-600 hover:from-yellow-300 hover:to-yellow-500 text-black font-bold py-3 px-4 rounded-xl transition-colors shadow-lg shadow-yellow-500/20 text-sm leading-snug"
-                  >
-                    I understand,<br />Add to Cart
-                  </motion.button>
-                </div>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+      <dialog ref={giftDialog} aria-labelledby="robux-gift-title" aria-describedby="robux-gift-help" className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-amber-300/35 bg-neutral-950 bg-[radial-gradient(ellipse_at_top_left,#342516,transparent_70%)] p-5 text-stone-100 shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-sm motion-safe:open:animate-gift-dialog sm:p-6">
+        <span className="mb-4 grid size-12 place-items-center rounded-xl border border-amber-200/30 bg-[#2d2115]"><AlertTriangle aria-hidden="true" className="size-5 text-amber-200" /></span>
+        <h2 id="robux-gift-title" className="text-xl font-bold">Can they receive 5,000 Robux at once?</h2>
+        <p id="robux-gift-help" className="mt-3 text-sm leading-relaxed text-stone-300">Confirm with the recipient before choosing Yes. If they can’t receive 5,000 Robux at once, or you aren’t sure, choose No to keep the gift limit at 500 Robux.</p>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <button autoFocus type="button" onClick={() => selectDelivery('gift-limited')} className={`${giftAction} border-white/20 bg-neutral-900 text-stone-100 hover:border-stone-400 hover:bg-neutral-800`}><Lock aria-hidden="true" className="size-4 shrink-0 text-stone-300" /> No — keep it locked</button>
+          <button type="button" onClick={() => selectDelivery('gift-eligible')} className={`${giftAction} border-amber-200/60 bg-gradient-to-br from-[#ffe284] to-[#efa733] text-[#211506] inset-shadow-gold-button hover:shadow-[0_8px_20px_-10px_#ffca56a8]`}><LockOpen aria-hidden="true" className="size-4 shrink-0" /> Yes — unlock</button>
+        </div>
+      </dialog>
     </>
   );
 }

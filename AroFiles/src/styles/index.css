@@ -12,6 +12,12 @@
   --animate-market-float: market-float 4.4s ease-in-out infinite;
   --animate-market-sheen: market-sheen 3.6s ease-out both;
   --animate-brand-glint: brand-glint 680ms cubic-bezier(.2,.65,.3,1) both;
+  --animate-gift-dialog: gift-dialog 300ms cubic-bezier(.22,1,.36,1) both;
+
+  @keyframes gift-dialog {
+    from { opacity: 0; transform: translateY(12px) scale(.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
 
   @keyframes brand-glint {
     0% { transform: translateX(-150%) skewX(-24deg); opacity: 0; }

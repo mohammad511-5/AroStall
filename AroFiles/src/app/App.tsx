@@ -12,6 +12,7 @@ import { DiscordLogo } from './components/DiscordLogo';
 import { ProductGrid } from './components/ProductGrid';
 import { Cart } from './components/Cart';
 import { RobuxSelector } from './components/RobuxSelector';
+import type { RobuxDelivery } from './robuxDelivery';
 import { PrimePage } from './components/PrimePage';
 import { AuthModal } from './components/AuthModal';
 import { UserDashboard } from './components/UserDashboard';
@@ -127,6 +128,7 @@ function AppContent() {
   const [activeCategory, setActiveCategory] = useState<Category>('ROBUX');
   const catalog = catalogColors[activeCategory];
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [robuxDelivery, setRobuxDelivery] = useState<RobuxDelivery>('self');
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isDashboardOpen, setIsDashboardOpen] = useState(false);
@@ -615,9 +617,9 @@ function AppContent() {
                 {(activeCategory === 'LIMITEDS' || activeCategory === 'INGAME CURRENCIES') && (
                   <motion.aside
                     key="subcategory-sidebar"
-                    initial={{ opacity: 0, x: -12 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.22 }}
+                    initial={{ x: -8 }}
+                    animate={{ x: 0 }}
+                    transition={{ duration: 0.22, ease: 'easeOut' }}
                     className="hidden lg:flex flex-none w-44 xl:w-48"
                   >
                     <div className="w-full space-y-1 rounded-2xl border border-white/10 bg-gradient-to-b from-neutral-900 to-neutral-950 p-2">
@@ -641,18 +643,18 @@ function AppContent() {
                               >
                                 {isActive && (
                                   <motion.div
-                                    layoutId="subcat-pill"
-                                    className={`absolute inset-0 rounded-xl border ${catalogSelected}`}
-                                    style={{ zIndex: -1 }}
-                                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                    aria-hidden="true"
+                                    layoutId={`subcat-pill-${activeCategory}`}
+                                    className={`pointer-events-none absolute inset-0 z-0 rounded-xl border ${catalogSelected}`}
+                                    transition={{ layout: { type: 'spring', stiffness: 420, damping: 38 } }}
                                   />
                                 )}
                                 {sub !== 'All' && activeCategory === 'INGAME CURRENCIES' && (
                                   ingameGameIconMap[sub]
-                                    ? <img src={ingameGameIconMap[sub]} className="w-5 h-5 rounded-md flex-none object-cover" alt="" />
-                                    : <span className="w-5 h-5 rounded-md flex-none bg-zinc-800 border border-white/10" />
+                                    ? <img src={ingameGameIconMap[sub]} className="relative z-10 size-5 flex-none rounded-md object-cover" alt="" />
+                                    : <span className="relative z-10 size-5 flex-none rounded-md border border-white/10 bg-zinc-800" />
                                 )}
-                                <span className="truncate">{sub}</span>
+                                <span className="relative z-10 min-w-0 [overflow-wrap:anywhere]">{sub}</span>
                               </button>
                             );
                           })}
@@ -681,13 +683,13 @@ function AppContent() {
                                   >
                                     {isActive && (
                                       <motion.div
+                                        aria-hidden="true"
                                         layoutId="ingame-type-pill"
-                                        className={`absolute inset-0 rounded-xl border ${catalogSelected}`}
-                                        style={{ zIndex: -1 }}
-                                        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                        className={`pointer-events-none absolute inset-0 z-0 rounded-xl border ${catalogSelected}`}
+                                        transition={{ layout: { type: 'spring', stiffness: 420, damping: 38 } }}
                                       />
                                     )}
-                                    {type}
+                                    <span className="relative z-10">{type}</span>
                                   </button>
                                 );
                               })}
@@ -821,7 +823,7 @@ function AppContent() {
                     transition={{ duration: 0.22 }}
                   >
                     {activeCategory === 'ROBUX' ? (
-                      <RobuxSelector onAddToCart={addToCart} />
+                      <RobuxSelector onAddToCart={addToCart} delivery={robuxDelivery} onDeliveryChange={setRobuxDelivery} />
                     ) : (
                       <ProductGrid
                         products={filteredProducts}
@@ -973,10 +975,11 @@ function AppContent() {
         onClose={() => setIsCartOpen(false)}
         onLogin={() => setIsAuthModalOpen(true)}
         items={cartItems}
+        robuxDelivery={robuxDelivery}
         onUpdateQuantity={updateQuantity}
         onRemoveItem={removeFromCart}
         total={cartTotal}
-        onCheckoutComplete={() => setCartItems([])}
+        onCheckoutComplete={() => { setCartItems([]); setRobuxDelivery('self'); }}
       />
       <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
       <UserDashboard isOpen={isDashboardOpen} onClose={() => setIsDashboardOpen(false)} />

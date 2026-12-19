@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { X, Minus, Plus, Trash2, ShoppingBag, CreditCard, CheckCircle, AlertCircle, Copy, Check, ArrowLeft, Package } from 'lucide-react';
+import { X, Minus, Plus, Trash2, ShoppingBag, CreditCard, CheckCircle, AlertCircle, Copy, Check, ArrowLeft, Package, Gift, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
@@ -8,9 +8,10 @@ import { storefrontCopy as t } from '../storefrontCopy';
 import { useSettings } from '../../contexts/SettingsContext';
 import { supabase } from '../../lib/supabase';
 import type { CartItem } from '../App';
+import { robuxCap, type RobuxDelivery } from '../robuxDelivery';
 
 type PaymentMethod = 'bkash' | 'nagad';
-type Step = 'cart' | 'confirm' | 'method' | 'payment' | 'done';
+type Step = 'cart' | 'method' | 'payment' | 'done';
 
 function generateOrderId() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -24,6 +25,7 @@ interface CartProps {
   onClose: () => void;
   onLogin: () => void;
   items: CartItem[];
+  robuxDelivery: RobuxDelivery;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onRemoveItem: (productId: string) => void;
   total: number;
@@ -31,11 +33,11 @@ interface CartProps {
 }
 
 const inputCls = "w-full rounded-xl border border-white/20 bg-neutral-950 px-4 py-3 text-sm text-white placeholder:text-stone-400";
-const primaryButton = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-amber-300/60 bg-gradient-to-r from-yellow-300 to-amber-500 px-4 py-3 text-sm font-bold text-neutral-950 hover:from-yellow-200 hover:to-amber-400 disabled:cursor-not-allowed disabled:border-white/15 disabled:bg-none disabled:bg-neutral-800 disabled:text-stone-300';
+const primaryButton = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-amber-200/65 bg-gradient-to-br from-[#ffe284] via-[#ffc94e] to-[#efa733] px-4 py-3 text-sm font-bold text-[#211506] inset-shadow-gold-button enabled:hover:shadow-[0_8px_20px_-10px_#ffca56a8] motion-safe:transition-[translate,scale,box-shadow] motion-safe:duration-200 motion-safe:enabled:hover:-translate-y-px motion-safe:enabled:active:scale-[.98] disabled:cursor-not-allowed disabled:border-white/15 disabled:bg-none disabled:bg-neutral-800 disabled:text-stone-300 disabled:inset-shadow-none';
+const recipientPanel = 'rounded-2xl border border-amber-200/20 bg-gradient-to-br from-[#251d13] to-neutral-900 p-3.5 text-sm text-stone-200';
 const quantityControl = 'grid size-11 shrink-0 place-items-center rounded-lg text-stone-200 hover:bg-white/10 hover:text-white';
 const checkoutSteps = [
   { id: 'cart', label: 'Cart' },
-  { id: 'confirm', label: 'Checks' },
   { id: 'method', label: 'Method' },
   { id: 'payment', label: 'Payment' },
 ] as const;
@@ -51,7 +53,7 @@ function CartThumbnail({ src }: { src: string }) {
   );
 }
 
-export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemoveItem, total, onCheckoutComplete }: CartProps) {
+export function Cart({ isOpen, onClose, onLogin, items, robuxDelivery, onUpdateQuantity, onRemoveItem, total, onCheckoutComplete }: CartProps) {
   const { user, primeVerified } = useAuth();
   const navigate = useNavigate();
   const { currency } = useCurrency();
@@ -74,19 +76,15 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
   const [copiedCrypto, setCopiedCrypto] = useState(false);
   const [txId, setTxId] = useState('');
   const [phone, setPhone] = useState('');
-  const [robloxUser, setRobloxUser] = useState('');
+  const [robloxUser, setRobloxUser] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [orderId, setOrderId] = useState(() => generateOrderId());
   const [showUsernameConfirm, setShowUsernameConfirm] = useState(false);
-  const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({});
+  const [submittedRecipient, setSubmittedRecipient] = useState('');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const fieldId = useId();
-
-  useEffect(() => {
-    if (isOpen) setRobloxUser(user?.robloxUsername ?? '');
-  }, [isOpen, user?.robloxUsername]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -103,17 +101,16 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
     const amount = Number(item.name.replace(/,/g, '').trim().match(/^\d+/)?.[0]);
     return sum + (Number.isFinite(amount) ? amount * item.quantity : 0);
   }, 0);
-  const primeBlocked = !primeVerified && robuxTotal > 500;
+  const selfDelivery = robuxItems.length > 0 && robuxDelivery === 'self';
+  const gift = robuxItems.length > 0 && !selfDelivery;
+  const recipient = (selfDelivery ? user?.robloxUsername ?? '' : robloxUser ?? (gift ? '' : user?.robloxUsername ?? '')).trim();
+  const validRecipient = gift || selfDelivery ? /^[a-z0-9_]{3,20}$/i.test(recipient) : !!recipient;
+  const giftToSelf = gift && !!recipient && recipient.toLowerCase() === user?.robloxUsername?.toLowerCase();
+  const capBlocked = robuxTotal > robuxCap(robuxDelivery, primeVerified);
+  const primeBlocked = capBlocked && selfDelivery;
   const aboveMaximum = robuxTotal > 5000;
-  const requirements = [
-    { id: 'transfer', applies: robuxItems.length > 0, title: 'Monthly Roblox Plus transfer limit', description: t.confirmTransfer },
-    { id: 'protection', applies: robuxTotal > 500, title: `Account protection for ${robuxTotal.toLocaleString()} Robux`, description: t.confirm2FA },
-    { id: 'limiteds', applies: items.some(item => item.category === 'LIMITEDS'), title: 'Limiteds trading requirements', description: t.confirmLimited },
-  ].filter(requirement => requirement.applies);
-  const allConfirmed = requirements.every(({ id }) => acknowledged[id]);
   const itemCount = items.reduce((count, item) => count + item.quantity, 0);
-  const visibleSteps = checkoutSteps.filter(({ id }) => id !== 'confirm' || requirements.length > 0);
-  const stepIndex = visibleSteps.findIndex(({ id }) => id === step);
+  const stepIndex = checkoutSteps.findIndex(({ id }) => id === step);
 
   const paymentNumber = method === 'nagad' ? (settings.nagad_number ?? settings.bkash_number) : settings.bkash_number;
   const selectedWallet = CRYPTO_WALLETS.find(w => w.id === cryptoWallet);
@@ -126,8 +123,8 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
     if (sending) return;
     onClose();
     setStep('cart'); setMethod(null); setCryptoWallet(null); setCopied(false); setCopiedCrypto(false);
-    setTxId(''); setPhone(''); setRobloxUser(''); setError(''); setShowUsernameConfirm(false);
-    setAcknowledged({}); setOrderId(generateOrderId());
+    setTxId(''); setPhone(''); setRobloxUser(null); setError(''); setShowUsernameConfirm(false);
+    setSubmittedRecipient(''); setOrderId(generateOrderId());
   };
 
   const copyNumber = () => {
@@ -144,12 +141,7 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
 
   const canPay = () => {
     if (!user || !items.length) { setStep('cart'); return false; }
-    if (primeBlocked || aboveMaximum) { setStep('cart'); return false; }
-    if (!allConfirmed) {
-      setError('Confirm each required item before making payment.');
-      setStep('confirm');
-      return false;
-    }
+    if (capBlocked || (selfDelivery && !validRecipient)) { setStep('cart'); return false; }
     return true;
   };
 
@@ -173,7 +165,8 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
     }
     if (!txId.trim()) { setError('Transaction ID is required'); return; }
     if (!phone.trim()) { setError('Phone/contact is required'); return; }
-    if (!robloxUser.trim()) { setError('Roblox username is required'); return; }
+    if (!validRecipient) { setError('Enter a valid Roblox username.'); return; }
+    if (giftToSelf) { setError('To buy for your own Roblox account, choose For myself in the Robux picker.'); return; }
 
     setSending(true);
     setError('');
@@ -189,13 +182,15 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
         payment_method: currency === 'USD' ? (selectedWallet?.name ?? 'crypto') : method,
         tx_id: txId,
         phone,
-        roblox_user: robloxUser,
+        roblox_user: recipient,
+        robux_delivery: robuxItems.length ? robuxDelivery : 'self',
         status: 'pending',
       });
 
       if (dbError) {
         setError('Failed to submit order: ' + dbError.message);
       } else {
+        setSubmittedRecipient(recipient);
         setStep('done');
         onCheckoutComplete();
       }
@@ -223,8 +218,7 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                 {step !== 'cart' && step !== 'done' && (
                   <button aria-label="Go back one checkout step" disabled={sending} onClick={() => {
                     setError(''); setShowUsernameConfirm(false);
-                    if (step === 'confirm') setStep('cart');
-                    else if (step === 'method') setStep(requirements.length ? 'confirm' : 'cart');
+                    if (step === 'method') setStep('cart');
                     else if (step === 'payment') setStep('method');
                   }} className="grid size-11 shrink-0 place-items-center rounded-xl text-stone-300 hover:text-yellow-300">
                     <ArrowLeft className="w-5 h-5" />
@@ -235,7 +229,6 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                 </span>
                 <h2 id="cart-title" className="text-lg font-bold text-white sm:text-xl">
                   {step === 'cart' && t.shoppingCart}
-                  {step === 'confirm' && 'Confirmation'}
                   {step === 'method' && 'Select Payment'}
                   {step === 'payment' && (currency === 'USD'
                     ? `Pay with ${selectedWallet?.name ?? 'Crypto'}`
@@ -248,8 +241,8 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
               </button>
             </div>
             {step !== 'done' && (
-              <ol aria-label="Checkout progress" className={`grid shrink-0 gap-2 border-b border-white/10 px-4 py-3 sm:px-5 ${requirements.length ? 'grid-cols-4' : 'grid-cols-3'}`}>
-                {visibleSteps.map(({ id, label }, index) => (
+              <ol aria-label="Checkout progress" className="grid shrink-0 grid-cols-3 gap-2 border-b border-white/10 px-4 py-3 sm:px-5">
+                {checkoutSteps.map(({ id, label }, index) => (
                   <li key={id} aria-current={step === id ? 'step' : undefined}
                     className={`border-b-2 pb-2 text-center text-sm font-semibold ${step === id ? 'border-amber-300 text-amber-200' : index < stepIndex ? 'border-amber-300/40 text-stone-200' : 'border-white/10 text-stone-400'}`}>
                     {label}
@@ -265,6 +258,10 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                 {/* ── CART ── */}
                 {step === 'cart' && (
                   <motion.div key="cart" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.25 }} className="p-5 space-y-4">
+                    {robuxItems.length > 0 && <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.05 }} className={`${recipientPanel} flex items-start gap-3`}>
+                      {gift ? <Gift aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-amber-200" /> : <User aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-amber-200" />}
+                      <div><p className="font-bold text-amber-100">{gift ? 'Gift order' : 'For myself'}</p><p className="mt-0.5">{gift ? 'Enter the recipient’s Roblox username at payment.' : 'Robux will go to the username on your AroStall account.'}</p></div>
+                    </motion.div>}
                     {items.length === 0 ? (
                       <div className="rounded-2xl border border-dashed border-white/20 px-5 py-12 text-center sm:py-16">
                         <ShoppingBag aria-hidden="true" className="mx-auto mb-4 size-10 text-amber-200" />
@@ -301,32 +298,6 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                         ))}
                       </ul>
                     )}
-                  </motion.div>
-                )}
-
-                {/* ── CONFIRM ── */}
-                {step === 'confirm' && (
-                  <motion.div key="confirm" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.25 }} className="p-5 space-y-5">
-                    <form className="space-y-4" onSubmit={event => {
-                      event.preventDefault();
-                      if (canPay()) { setError(''); setStep('method'); }
-                    }}>
-                      <fieldset className="space-y-3">
-                        <legend className="mb-3 text-sm font-semibold text-stone-200">Confirm the requirements for the items in your cart.</legend>
-                        {requirements.map(({ id, title, description }) => (
-                          <label key={id} className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 ${acknowledged[id] ? 'border-amber-300/45 bg-amber-300/[0.07]' : 'border-white/15 bg-neutral-900 hover:border-stone-400'}`}>
-                            <input type="checkbox" required checked={!!acknowledged[id]} onChange={event => setAcknowledged(previous => ({ ...previous, [id]: event.target.checked }))}
-                              className="mt-0.5 size-5 shrink-0 accent-amber-300" />
-                            <span className="space-y-1">
-                              <span className="block text-sm font-semibold text-white">{title}</span>
-                              <span className="block text-sm leading-relaxed text-stone-300">{description}</span>
-                            </span>
-                          </label>
-                        ))}
-                      </fieldset>
-                      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-                      <button type="submit" disabled={!allConfirmed} className={primaryButton}>Continue to Payment</button>
-                    </form>
                   </motion.div>
                 )}
 
@@ -466,11 +437,17 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                         </label>
                         <input id={`${fieldId}-contact`} inputMode={currency === 'USD' ? 'text' : 'tel'} value={phone} onChange={e => setPhone(e.target.value)} className={inputCls} placeholder={currency === 'USD' ? 'e.g. user@email.com' : 'e.g. 01712345678'} />
                       </div>
-                      <div>
-                        <label htmlFor={`${fieldId}-username`} className="mb-1.5 block text-sm font-semibold text-stone-200">Your Roblox username</label>
-                        <input id={`${fieldId}-username`} value={robloxUser} readOnly={robuxTotal > 500} onChange={e => setRobloxUser(e.target.value)} className={inputCls} placeholder="e.g. CoolPlayer123" />
-                        {robuxTotal > 500 && <p className="mt-2 text-sm text-stone-300">Orders over 500 Robux can only be sent to the Roblox username on your Prime profile.</p>}
-                      </div>
+                      {selfDelivery ? (
+                        <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`${recipientPanel} flex items-start gap-3`}>
+                          <User aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-amber-200" />
+                          <span>Deliver to your Roblox account: <strong className="block break-all text-amber-200">@{recipient}</strong></span>
+                        </motion.p>
+                      ) : (
+                        <motion.div initial={gift ? { opacity: 0, y: 6 } : false} animate={{ opacity: 1, y: 0 }} className={gift ? recipientPanel : undefined}>
+                          <label htmlFor={`${fieldId}-username`} className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-stone-200">{gift && <Gift aria-hidden="true" className="size-4 shrink-0 text-amber-200" />}{gift ? 'Recipient’s Roblox username' : 'Your Roblox username'}</label>
+                          <input id={`${fieldId}-username`} autoCapitalize="none" spellCheck={false} maxLength={20} value={robloxUser ?? (gift ? '' : user?.robloxUsername ?? '')} onChange={e => { setRobloxUser(e.target.value); setShowUsernameConfirm(false); setError(''); }} className={inputCls} placeholder="e.g. CoolPlayer123" />
+                        </motion.div>
+                      )}
                     </div>
 
                     {error && (
@@ -486,9 +463,11 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                         if (!canPay()) return;
                         if (!txId.trim()) { setError('Transaction ID is required'); return; }
                         if (!phone.trim()) { setError('Phone/contact is required'); return; }
-                        if (!robloxUser.trim()) { setError('Roblox username is required'); return; }
+                        if (!validRecipient) { setError('Enter a valid Roblox username.'); return; }
+                        if (giftToSelf) { setError('To buy for your own Roblox account, choose For myself in the Robux picker.'); return; }
                         setError('');
-                        setShowUsernameConfirm(true);
+                        if (selfDelivery) void handleSubmit();
+                        else setShowUsernameConfirm(true);
                       }}
                       disabled={sending || showUsernameConfirm}
                       className={primaryButton}
@@ -513,12 +492,11 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                                 </div>
                                 <h3 id="cart-username-confirm" className="text-white font-bold text-lg mb-2">Confirm Username</h3>
                                 <p className="text-white/60 text-sm leading-relaxed">
-                                  Are you sure you have typed your username
+                                  Check that this is the Roblox account you want us to deliver to.
                                 </p>
                                 <p className="text-yellow-400 font-black text-xl my-2 tracking-wide break-all">
-                                  "{robloxUser}"
+                                  @{recipient}
                                 </p>
-                                <p className="text-white/60 text-sm">correctly?</p>
                               </div>
                               <div className="px-6 pb-6 flex gap-3">
                                 <button
@@ -560,7 +538,7 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                       <p className="text-yellow-400 font-black text-xl tracking-widest">{orderId}</p>
                     </div>
                     <p className="text-white/50 text-sm mb-2">Your payment details have been sent to us.</p>
-                    <p className="text-white/40 text-xs mb-8">We'll deliver to <span className="text-yellow-400">{robloxUser}</span> shortly. Track status in your dashboard.</p>
+                    <p className="mb-8 text-sm text-stone-300">We'll deliver to <span className="break-all text-yellow-300">@{submittedRecipient}</span>. Track the order in your dashboard.</p>
                     <motion.button
                       whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
                       onClick={handleClose}
@@ -584,18 +562,19 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                   </div>
                   <p className="break-all text-2xl font-bold tabular-nums text-yellow-200">{displayTotal}</p>
                 </div>
-                {(aboveMaximum || primeBlocked) && <p role="status" className="mb-3 text-sm text-amber-200">{aboveMaximum ? 'The maximum per order is 5,000 Robux. Remove a Robux item to continue.' : 'Verify your account with Prime to buy more than 500 Robux.'}</p>}
+                {capBlocked && <p role="status" className="mb-3 text-sm text-amber-200">{aboveMaximum ? 'The maximum per order is 5,000 Robux. Remove a Robux item to continue.' : gift ? 'This gift is capped at 500 Robux. Remove a Robux item or confirm eligibility in the Robux picker.' : 'Verify your account with Prime to buy more than 500 Robux.'}</p>}
+                {user && selfDelivery && !validRecipient && <p className="mb-3 text-sm text-amber-200">Log in with your Roblox username before checking out.</p>}
                 <button
-                  disabled={aboveMaximum}
+                  disabled={aboveMaximum || (gift && capBlocked)}
                   onClick={() => {
                     if (primeBlocked) { handleClose(); void navigate('/prime'); return; }
-                    if (!user) { handleClose(); onLogin(); return; }
-                    setError(''); setAcknowledged({}); setStep(requirements.length ? 'confirm' : 'method');
+                    if (!user || (selfDelivery && !validRecipient)) { handleClose(); onLogin(); return; }
+                    setError(''); setStep('method');
                   }}
                   className={primaryButton}
                 >
                   <CreditCard className="w-5 h-5" />
-                  {primeBlocked && !aboveMaximum ? 'Verify account' : user ? t.checkout : t.loginToCheckout}
+                  {primeBlocked && !aboveMaximum ? 'Verify account' : user && (!selfDelivery || validRecipient) ? t.checkout : t.loginToCheckout}
                 </button>
               </div>
             )}
