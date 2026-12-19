@@ -12,6 +12,7 @@ import { DiscordLogo } from './components/DiscordLogo';
 import { ProductGrid } from './components/ProductGrid';
 import { Cart } from './components/Cart';
 import { RobuxSelector } from './components/RobuxSelector';
+import { PrimePage } from './components/PrimePage';
 import { AuthModal } from './components/AuthModal';
 import { UserDashboard } from './components/UserDashboard';
 import { AdminPanel } from './components/AdminPanel';
@@ -119,6 +120,8 @@ function AppContent() {
   const { settings } = useSettings();
   const navigate = useNavigate();
   const isReviewsPage = Boolean(useMatch('/reviews'));
+  const isPrimePage = Boolean(useMatch('/prime'));
+  const isStandalonePage = isReviewsPage || isPrimePage;
 
   const [products, setProducts] = useState<Product[]>(mockProducts);
   const [activeCategory, setActiveCategory] = useState<Category>('ROBUX');
@@ -158,8 +161,8 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    document.title = isReviewsPage ? 'Player reviews | AroStall' : 'AroStall | One-stop Roblox Market';
-  }, [isReviewsPage]);
+    document.title = isPrimePage ? 'Prime verification | AroStall' : isReviewsPage ? 'Player reviews | AroStall' : 'AroStall | One-stop Roblox Market';
+  }, [isReviewsPage, isPrimePage]);
 
   useEffect(() => {
     let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
@@ -220,7 +223,7 @@ function AppContent() {
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleCategoryChange = (cat: Category) => {
-    if (isReviewsPage) void navigate('/');
+    if (isStandalonePage) void navigate('/');
     setShowShop(true);
     setActiveCategory(cat);
     setSearchQuery('');
@@ -270,7 +273,7 @@ function AppContent() {
 
   return (
     <div lang="en" className="relative isolate min-h-screen bg-[#090909] bg-[radial-gradient(ellipse_75%_36rem_at_76%_0%,#1b1b1b,transparent),radial-gradient(ellipse_60%_35rem_at_8%_29rem,#151515,transparent)] text-stone-100" style={{ fontFamily: "'Poppins', sans-serif" }}>
-      {!showShop && !isReviewsPage && (
+      {!showShop && !isStandalonePage && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[40rem]"
@@ -286,9 +289,9 @@ function AppContent() {
         onCartClick={() => setIsCartOpen(true)}
         onLoginClick={() => setIsAuthModalOpen(true)}
         onDashboardClick={() => setIsDashboardOpen(true)}
-        onLogoClick={() => { if (isReviewsPage) void navigate('/'); setShowShop(false); setSearchQuery(''); setLimitedSubcat('All'); setIngameSubcat('All'); setIngameType('All'); setSortBy('default'); setInStockOnly(false); }}
+        onLogoClick={() => { if (isStandalonePage) void navigate('/'); setShowShop(false); setSearchQuery(''); setLimitedSubcat('All'); setIngameSubcat('All'); setIngameType('All'); setSortBy('default'); setInStockOnly(false); }}
         onAdminOpen={() => setIsAdminOpen(true)}
-        showCategoryBar={showShop && !isReviewsPage}
+        showCategoryBar={showShop && !isStandalonePage}
         activeCategory={activeCategory}
         onCategoryChange={handleCategoryChange}
       />
@@ -304,7 +307,7 @@ function AppContent() {
         </motion.div>
       )}
 
-      {isReviewsPage ? <Outlet context={{ onLogin: () => setIsAuthModalOpen(true) }} /> : <AnimatePresence initial={false} mode="wait">
+      {isStandalonePage ? <Outlet context={{ onLogin: () => setIsAuthModalOpen(true), onRobux: () => handleCategoryChange('ROBUX') }} /> : <AnimatePresence initial={false} mode="wait">
         {!showShop ? (
           <motion.main
             key="hero"
@@ -962,7 +965,7 @@ function AppContent() {
         )}
       </AnimatePresence>}
 
-      <Footer showReviewPreview={!isReviewsPage} onNavigate={(section) => handleCategoryChange(section as Category)} onLogin={() => setIsAuthModalOpen(true)} />
+      <Footer showReviewPreview={!isStandalonePage} onNavigate={(section) => handleCategoryChange(section as Category)} onLogin={() => setIsAuthModalOpen(true)} />
       <ScrollRestoration />
 
       <Cart
@@ -989,6 +992,7 @@ const router = createBrowserRouter([{
   children: [
     { index: true, element: null },
     { path: 'reviews', Component: ReviewsPage },
+    { path: 'prime', Component: PrimePage },
   ],
 }]);
 

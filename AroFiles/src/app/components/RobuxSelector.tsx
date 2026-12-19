@@ -1,5 +1,6 @@
-import { useState, useRef, useCallback } from 'react';
-import { ShoppingCart, Coins, X, AlertTriangle } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { ShoppingCart, Coins, X, AlertTriangle, Lock, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router';
 import { motion, AnimatePresence } from 'motion/react';
 import { storefrontCopy as t } from '../storefrontCopy';
 import { useCurrency } from '../../contexts/CurrencyContext';
@@ -7,13 +8,19 @@ import { useSettings } from '../../contexts/SettingsContext';
 import robuxIcon from '../../imports/ea98f8c6c438d2d8136a6751282a153c6b28b892.png';
 import type { Product } from '../App';
 import { CategoryArtwork } from './CategoryArtwork';
+import { useAuth } from '../../contexts/AuthContext';
 
 interface RobuxSelectorProps {
   onAddToCart: (product: Product) => void;
 }
 
 export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
-  const [robuxAmount, setRobuxAmount] = useState(1000);
+  const { primeVerified } = useAuth();
+  const maxAmount = primeVerified ? 5000 : 500;
+  const [selectedAmount, setRobuxAmount] = useState(500);
+  const robuxAmount = Math.min(selectedAmount, maxAmount);
+  const [customInput, setCustomInput] = useState<string>();
+  const [limitMessage, setLimitMessage] = useState('');
   const [showWarning, setShowWarning] = useState(false);
   const { currency } = useCurrency();
   const { settings } = useSettings();
@@ -23,9 +30,9 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
   const glowRef = useRef<HTMLDivElement>(null);
   const shimmerRef = useRef<HTMLDivElement>(null);
 
-  const getFillPct = (val: number) => ((val - 100) / 4900) * 100;
+  const getFillPct = (val: number) => ((val - 100) / (maxAmount - 100)) * 100;
 
-  const handleSlider = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSlider = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = Number(e.target.value);
     const pct = getFillPct(val);
     if (fillRef.current) fillRef.current.style.width = `${pct}%`;
@@ -38,7 +45,8 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
       }, 600);
     }
     setRobuxAmount(val);
-  }, []);
+    setLimitMessage('');
+  };
 
   const price = currency === 'USD'
     ? Math.round((robuxAmount / 1000) * rateUsd * 100) / 100
@@ -53,6 +61,7 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
   };
 
   const addToCart = () => {
+    if (robuxAmount > maxAmount) return;
     const bdtPrice = Math.round((robuxAmount / 1000) * rateBdt);
     const usdPrice = Math.round((robuxAmount / 1000) * rateUsd * 100) / 100;
     const product: Product = {
@@ -133,7 +142,7 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
             <div>
               <div className="flex justify-between mb-4">
                 <span className="text-white/50 text-sm">100 R$</span>
-                <span className="text-white/50 text-sm">5,000 R$</span>
+                <span className="text-stone-300 text-sm">{maxAmount.toLocaleString()} R$</span>
               </div>
               <div className="relative py-3">
                 {/* Track background */}
@@ -181,8 +190,9 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
                 <input
                   type="range"
                   min={100}
-                  max={5000}
+                  max={maxAmount}
                   step={100}
+                  aria-label="Robux amount"
                   value={robuxAmount}
                   onChange={handleSlider}
                   className="absolute inset-0 w-full opacity-0 cursor-pointer"
@@ -237,43 +247,61 @@ export function RobuxSelector({ onAddToCart }: RobuxSelectorProps) {
 
             {/* Custom Input */}
             <div>
-              <label className="text-white/60 text-sm mb-2 block">{t.customAmount}</label>
+              <label htmlFor="custom-robux-amount" className="text-stone-300 text-sm mb-2 block">{t.customAmount}</label>
               <input
+                id="custom-robux-amount"
                 type="number"
-                value={robuxAmount}
+                value={customInput ?? robuxAmount}
                 onChange={(e) => {
                   const value = Number(e.target.value);
-                  if (value >= 100 && value <= 5000) setRobuxAmount(value);
+                  setCustomInput(e.target.value);
+                  setLimitMessage(value > maxAmount ? primeVerified ? 'The maximum per order is 5,000 Robux.' : 'Verify your account to buy more than 500 Robux.' : '');
+                  if (Number.isInteger(value) && value >= 100 && value <= maxAmount) setRobuxAmount(value);
                 }}
+                onBlur={() => setCustomInput(undefined)}
                 className="w-full rounded-lg border border-white/15 bg-white/5 px-4 py-3 text-lg text-white transition-colors focus:border-amber-400/65"
                 min={100}
-                max={5000}
+                max={maxAmount}
                 placeholder="Enter Robux amount"
               />
             </div>
 
             {/* Quick Select */}
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[500, 1000, 2500, 5000].map((amount) => (
                 <button
                   key={amount}
-                  onClick={() => setRobuxAmount(amount)}
-                  className={`py-3 rounded-lg font-semibold transition-all border ${
-                    robuxAmount === amount
+                  aria-pressed={amount <= maxAmount && robuxAmount === amount}
+                  aria-label={amount > maxAmount ? `${amount.toLocaleString()} Robux, requires Prime verification` : `${amount.toLocaleString()} Robux`}
+                  onClick={() => {
+                    if (amount > maxAmount) { setLimitMessage('Verify your account to buy more than 500 Robux.'); return; }
+                    setRobuxAmount(amount); setLimitMessage('');
+                  }}
+                  className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-colors ${
+                    amount <= maxAmount && robuxAmount === amount
                       ? 'border-amber-400/55 bg-neutral-800 text-amber-200'
                       : 'bg-white/5 text-white/70 border-white/10 hover:border-yellow-500/50 hover:text-yellow-400'
                   }`}
                 >
                   {amount >= 1000 ? `${amount / 1000}K` : amount}
+                  {amount > maxAmount && <Lock aria-hidden="true" className="size-4 text-stone-300" />}
                 </button>
               ))}
             </div>
+            {limitMessage && <p role="status" className="text-sm text-amber-200">{limitMessage}</p>}
+            {!primeVerified && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/25 bg-[#211a12] p-3">
+                <p className="text-sm text-stone-200">Prime is required for orders over 500 Robux.</p>
+                <Link to="/prime" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-300 px-3 text-sm font-bold text-neutral-950 hover:bg-amber-200"><ShieldCheck aria-hidden="true" className="size-4" /> Verify account</Link>
+              </div>
+            )}
 
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
               onClick={handleAddToCart}
-              className="flex w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-neutral-800 py-4 text-lg font-bold text-white transition-colors hover:border-amber-400/55 hover:bg-neutral-700"
+              disabled={Boolean(limitMessage) || (customInput !== undefined && (!Number.isInteger(Number(customInput)) || Number(customInput) < 100))}
+              className="flex w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-neutral-800 py-4 text-lg font-bold text-white transition-colors hover:border-amber-400/55 hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-65"
             >
               <ShoppingCart className="size-6 text-amber-300" />
               {t.addToCart} — {currency === 'USD' ? `$${price.toFixed(2)}` : `৳${price.toLocaleString()}`}

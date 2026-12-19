@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
-import { X, User, LogOut, Package, Clock, CheckCircle, Truck } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { useState, useEffect, useRef } from 'react';
+import { X, User, LogOut, Package, Clock, CheckCircle, Truck, ArrowRight, ShieldCheck } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Link } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { storefrontCopy as t } from '../storefrontCopy';
 import { supabase } from '../../lib/supabase';
@@ -23,9 +24,17 @@ interface UserDashboardProps {
 }
 
 export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
-  const { user, logout, accessToken } = useAuth();
+  const { user, logout, accessToken, primeVerified } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (isOpen && dialog && !dialog.open) dialog.showModal();
+    else if (!isOpen && dialog?.open) dialog.close();
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen && accessToken) {
@@ -34,15 +43,19 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
   }, [isOpen, accessToken]);
 
   async function fetchOrders() {
+    if (!user) return;
     setLoading(true);
+    setFailed(false);
     try {
       const { data, error } = await supabase
         .from('orders')
         .select('*')
-        .eq('user_id', user!.id)
+        .eq('user_id', user.id)
         .order('created_at', { ascending: false });
-      if (!error) setOrders((data ?? []).map(mapRow));
+      if (error) throw error;
+      setOrders((data ?? []).map(mapRow));
     } catch (e) {
+      setFailed(true);
       console.error('Error fetching orders:', e);
     } finally {
       setLoading(false);
@@ -69,27 +82,18 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
   }
 
   return (
-    <AnimatePresence>
+    <dialog ref={dialogRef} aria-labelledby="dashboard-title" onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-2xl overflow-hidden border-0 bg-transparent p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:rounded-l-3xl">
     {isOpen && (
-    <>
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
         transition={{ duration: 0.2 }}
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
-        onClick={onClose}
-      />
-
-      <motion.div
-        initial={{ x: "100%" }}
-        animate={{ x: 0 }}
-        exit={{ x: "100%" }}
-        transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className="fixed right-0 top-0 z-50 h-dvh w-full max-w-2xl overflow-y-auto border-l border-frame-edge bg-[#12110f] shadow-gold-lift inset-shadow-gold-edge sm:rounded-l-3xl">
-        <div className="sticky top-0 flex items-center justify-between border-b border-frame-edge bg-gradient-to-r from-[#422c1a] to-[#21170f] px-5 py-4 inset-shadow-gold-edge">
-          <h2 className="text-2xl font-bold text-white flex items-center gap-2">
-            <User className="w-6 h-6 text-yellow-400" />
+        className="h-full overflow-y-auto overscroll-contain bg-[#111110] sm:rounded-l-3xl sm:border sm:border-r-0 sm:border-amber-200/20">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-amber-200/20 bg-[#1d1914] px-4 py-3 sm:px-6">
+          <h2 id="dashboard-title" className="flex items-center gap-2 text-xl font-bold text-[#fff4dc]">
+            <User aria-hidden="true" className="size-5 text-amber-300" />
             {t.accountDashboard}
           </h2>
           <button
@@ -101,21 +105,27 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="space-y-5 p-4 sm:p-6">
           {/* User Profile */}
-          <div className="bg-[#1b1711] rounded-2xl p-5 sm:p-6 border border-amber-200/15">
-            <h3 className="text-xl font-semibold text-yellow-400 mb-4">{t.profileInfo}</h3>
-            <div className="space-y-3">
+          <div className="rounded-2xl border border-amber-200/20 bg-gradient-to-br from-[#292117] to-[#151411] p-4 sm:p-6">
+            <p className="mb-2 text-sm font-semibold text-amber-200">{t.profileInfo}</p>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="break-all text-2xl font-bold text-[#fff4dc]">{user?.name}</h3>
+              <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold ${primeVerified ? 'border-amber-200/40 bg-amber-300/10 text-amber-200' : 'border-white/15 bg-neutral-900 text-stone-200'}`}>
+                <ShieldCheck aria-hidden="true" className="size-4" /> {primeVerified ? 'PRIME verified' : 'Not Prime verified'}
+              </span>
+            </div>
+            <div className="grid gap-4 rounded-xl border border-white/10 bg-neutral-950/60 p-4 sm:grid-cols-2">
               <div>
-                <p className="text-white/50 text-sm">{ t.name }</p>
-                <p className="text-white text-lg font-medium">{user?.name}</p>
+                <p className="text-sm text-stone-300">Roblox username</p>
+                <p className="break-all font-semibold text-white">{user?.robloxUsername ? `@${user.robloxUsername}` : 'Not set'}</p>
               </div>
               <div>
-                <p className="text-white/50 text-sm">{ t.email }</p>
-                <p className="break-all text-white text-lg">{user?.email}</p>
+                <p className="text-sm text-stone-300">{ t.email }</p>
+                <p className="break-all text-white">{user?.email}</p>
               </div>
               <div>
-                <p className="text-white/50 text-sm">{t.memberSince}</p>
+                <p className="text-sm text-stone-300">{t.memberSince}</p>
                 <p className="text-white/80">
                   {user?.createdAt
                     ? new Date(user.createdAt).toLocaleDateString('en-US', {
@@ -128,29 +138,36 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
               </div>
             </div>
 
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+            {!primeVerified && <Link to="/prime" onClick={onClose} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-bold text-neutral-950 hover:bg-amber-200">
+              Verify account <ArrowRight aria-hidden="true" className="size-4" />
+            </Link>}
             <button
               onClick={handleLogout}
-              className="mt-6 w-full bg-red-500/10 hover:bg-red-500/20 border border-red-500/40 text-red-400 py-3 rounded-lg font-semibold flex items-center justify-center gap-2 transition-colors"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 px-4 text-sm font-semibold text-stone-100 transition-colors hover:border-red-300/50 hover:text-red-200"
             >
               <LogOut className="w-5 h-5" />
               {t.logout}
             </button>
+            </div>
           </div>
 
           {/* Order History */}
-          <div className="bg-white/5 rounded-xl p-6 border border-yellow-500/20">
+          <div className="rounded-2xl border border-white/15 bg-neutral-900 p-4 sm:p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-xl font-semibold text-yellow-400 flex items-center gap-2">
                 <Package className="w-6 h-6" />
                 {t.transactionHistory}
               </h3>
-              <button onClick={fetchOrders} className="text-white/30 hover:text-yellow-400 text-xs transition-colors">
+              <button onClick={fetchOrders} className="min-h-11 rounded-lg px-2 text-sm font-medium text-stone-300 hover:text-yellow-200">
                 ↻ Refresh
               </button>
             </div>
 
             {loading ? (
-              <p className="text-white/40 text-center py-8">Loading orders...</p>
+              <p role="status" className="py-8 text-center text-sm text-stone-300">Loading orders…</p>
+            ) : failed ? (
+              <p role="alert" className="py-8 text-center text-sm text-red-200">Couldn’t load orders. Try refreshing.</p>
             ) : orders.length === 0 ? (
               <div className="text-center py-8">
                 <Package className="w-12 h-12 text-white/20 mx-auto mb-3" />
@@ -223,8 +240,7 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
           </div>
         </div>
       </motion.div>
-    </>
     )}
-    </AnimatePresence>
+    </dialog>
   );
 }

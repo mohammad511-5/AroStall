@@ -14,6 +14,17 @@ interface AuthModalProps {
 }
 
 const inputCls = "w-full min-h-12 bg-white/5 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-sm text-white placeholder:text-zinc-400 focus:border-yellow-400 transition-colors";
+
+function RobloxUsernameField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="block space-y-1.5 text-sm font-medium text-stone-200">
+      Roblox username
+      <input value={value} onChange={event => onChange(event.target.value)} required
+        pattern="[A-Za-z0-9_]{3,20}" minLength={3} maxLength={20} autoCapitalize="none" spellCheck={false}
+        className={`${inputCls} pl-4`} placeholder="Your Roblox username" />
+    </label>
+  );
+}
 const btnPrimary = "w-full min-h-12 bg-gradient-to-r from-yellow-300 to-amber-500 hover:from-yellow-200 hover:to-amber-400 text-black text-sm font-bold py-3 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 const textButton = 'inline-flex min-h-11 items-center text-sm font-semibold text-yellow-300 hover:text-yellow-100';
 const OTP_LENGTH = 6;
@@ -78,6 +89,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [robloxUsername, setRobloxUsername] = useState('');
   const [otp, setOtp] = useState('');
   const [newPass, setNewPass] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
@@ -98,7 +110,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
 
   const reset = () => {
     setScreen('login'); setDir(1);
-    setEmail(''); setPassword(''); setName('');
+    setEmail(''); setPassword(''); setName(''); setRobloxUsername('');
     setOtp(''); setNewPass(''); setConfirmPass(''); setError(''); setRecoveryUserId('');
   };
 
@@ -115,7 +127,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     wrap(async () => {
-      const r = await login(email, password);
+      const r = await login(email, password, robloxUsername);
       if (r.success) close();
       else setError(r.error || 'Login failed');
     });
@@ -126,7 +138,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
     e.preventDefault();
     if (!name.trim()) { setError('Name is required'); return; }
     wrap(async () => {
-      const r = await signup(email, password, name);
+      const r = await signup(email, password, name, robloxUsername);
       if (r.success) r.needsConfirmation ? go('verify-signup') : close();
       else setError(r.error || 'Signup failed');
     });
@@ -245,6 +257,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                           <input type="password" aria-label="Password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
                             className={inputCls} placeholder="••••••••" required minLength={6} />
                         </div>
+                        <RobloxUsernameField value={robloxUsername} onChange={setRobloxUsername} />
                         <div className="text-right -mt-1">
                           <button type="button" onClick={() => go('forgot-email')}
                             className={textButton}>
@@ -283,6 +296,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                           <input type="password" aria-label="New password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}
                             className={inputCls} placeholder="••••••••" required minLength={6} />
                         </div>
+                        <RobloxUsernameField value={robloxUsername} onChange={setRobloxUsername} />
                         {error && <ErrorBox msg={error} />}
                         <button type="submit" disabled={loading} className={btnPrimary}>
                           {loading ? 'Creating account...' : 'Sign Up'}

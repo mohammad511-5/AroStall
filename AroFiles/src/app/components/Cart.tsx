@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { X, Minus, Plus, Trash2, ShoppingBag, CreditCard, CheckCircle, AlertCircle, Copy, Check, ArrowLeft, Package } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { storefrontCopy as t } from '../storefrontCopy';
@@ -51,7 +52,8 @@ function CartThumbnail({ src }: { src: string }) {
 }
 
 export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemoveItem, total, onCheckoutComplete }: CartProps) {
-  const { user } = useAuth();
+  const { user, primeVerified } = useAuth();
+  const navigate = useNavigate();
   const { currency } = useCurrency();
   const { settings } = useSettings();
 
@@ -83,6 +85,10 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
   const fieldId = useId();
 
   useEffect(() => {
+    if (isOpen) setRobloxUser(user?.robloxUsername ?? '');
+  }, [isOpen, user?.robloxUsername]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (isOpen && dialog && !dialog.open) dialog.showModal();
     if (!isOpen && dialog?.open) dialog.close();
@@ -97,6 +103,8 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
     const amount = Number(item.name.replace(/,/g, '').trim().match(/^\d+/)?.[0]);
     return sum + (Number.isFinite(amount) ? amount * item.quantity : 0);
   }, 0);
+  const primeBlocked = !primeVerified && robuxTotal > 500;
+  const aboveMaximum = robuxTotal > 5000;
   const requirements = [
     { id: 'transfer', applies: robuxItems.length > 0, title: 'Monthly Roblox Plus transfer limit', description: t.confirmTransfer },
     { id: 'protection', applies: robuxTotal > 500, title: `Account protection for ${robuxTotal.toLocaleString()} Robux`, description: t.confirm2FA },
@@ -136,6 +144,7 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
 
   const canPay = () => {
     if (!user || !items.length) { setStep('cart'); return false; }
+    if (primeBlocked || aboveMaximum) { setStep('cart'); return false; }
     if (!allConfirmed) {
       setError('Confirm each required item before making payment.');
       setStep('confirm');
@@ -201,12 +210,12 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
     <dialog ref={dialogRef} aria-labelledby="cart-title"
       onCancel={event => { event.preventDefault(); handleClose(); }}
       onClick={event => { if (event.target === event.currentTarget) handleClose(); }}
-      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md overflow-hidden bg-transparent p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:rounded-l-3xl">
+      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md overflow-visible border-0 bg-transparent p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm">
       {isOpen && (
           <motion.div
             initial={{ x: '100%' }} animate={{ x: 0 }}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="flex h-full w-full flex-col border-l border-frame-edge bg-[#111110] shadow-gold-lift sm:rounded-l-3xl"
+            className="flex h-full w-full flex-col overflow-hidden bg-[#111110] sm:rounded-l-3xl sm:border sm:border-r-0 sm:border-amber-200/20"
           >
             {/* Header */}
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-br from-[#292119] via-[#1a1917] to-[#151514] px-4 py-4 sm:px-5">
@@ -459,7 +468,8 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                       </div>
                       <div>
                         <label htmlFor={`${fieldId}-username`} className="mb-1.5 block text-sm font-semibold text-stone-200">Your Roblox username</label>
-                        <input id={`${fieldId}-username`} value={robloxUser} onChange={e => setRobloxUser(e.target.value)} className={inputCls} placeholder="e.g. CoolPlayer123" />
+                        <input id={`${fieldId}-username`} value={robloxUser} readOnly={robuxTotal > 500} onChange={e => setRobloxUser(e.target.value)} className={inputCls} placeholder="e.g. CoolPlayer123" />
+                        {robuxTotal > 500 && <p className="mt-2 text-sm text-stone-300">Orders over 500 Robux can only be sent to the Roblox username on your Prime profile.</p>}
                       </div>
                     </div>
 
@@ -574,15 +584,18 @@ export function Cart({ isOpen, onClose, onLogin, items, onUpdateQuantity, onRemo
                   </div>
                   <p className="break-all text-2xl font-bold tabular-nums text-yellow-200">{displayTotal}</p>
                 </div>
+                {(aboveMaximum || primeBlocked) && <p role="status" className="mb-3 text-sm text-amber-200">{aboveMaximum ? 'The maximum per order is 5,000 Robux. Remove a Robux item to continue.' : 'Verify your account with Prime to buy more than 500 Robux.'}</p>}
                 <button
+                  disabled={aboveMaximum}
                   onClick={() => {
+                    if (primeBlocked) { handleClose(); void navigate('/prime'); return; }
                     if (!user) { handleClose(); onLogin(); return; }
                     setError(''); setAcknowledged({}); setStep(requirements.length ? 'confirm' : 'method');
                   }}
                   className={primaryButton}
                 >
                   <CreditCard className="w-5 h-5" />
-                  {user ? t.checkout : t.loginToCheckout}
+                  {primeBlocked && !aboveMaximum ? 'Verify account' : user ? t.checkout : t.loginToCheckout}
                 </button>
               </div>
             )}

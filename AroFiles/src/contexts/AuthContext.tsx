@@ -5,8 +5,10 @@ interface AuthContextType {
   user: UserProfile | null;
   accessToken: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  signup: (email: string, password: string, name: string) => Promise<{ success: boolean; needsConfirmation?: boolean; error?: string }>;
+  login: (email: string, password: string, robloxUsername: string) => Promise<{ success: boolean; error?: string }>;
+  signup: (email: string, password: string, name: string, robloxUsername: string) => Promise<{ success: boolean; needsConfirmation?: boolean; error?: string }>;
+  primeVerified: boolean;
+  submitPrime: (limit: number) => Promise<{ success: boolean; error?: string }>;
   verifyOtp: (email: string, token: string, type: 'signup' | 'recovery') => Promise<{ success: boolean; userId?: string; error?: string }>;
   sendForgotOtp: (email: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (password: string, recoveryUserId: string) => Promise<{ success: boolean; error?: string }>;
@@ -19,6 +21,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [primeKey, setPrimeKey] = useState<string>();
+  const accountKey = user?.robloxUsername ? `${user.id}:${user.robloxUsername.toLowerCase()}` : undefined;
+
+  useEffect(() => {
+    if (!accountKey) return;
+    const controller = new AbortController();
+    void supabase.rpc('has_store_prime').abortSignal(controller.signal).then(({ data }) => {
+      if (!controller.signal.aborted) setPrimeKey(data === true ? accountKey : undefined);
+    });
+    return () => controller.abort();
+  }, [accountKey]);
+
+  async function submitPrime(limit: number) {
+    if (!accountKey) return { success: false, error: 'Sign in with your Roblox username first.' };
+    const { data, error } = await supabase.rpc('submit_store_prime', { reported_limit: limit });
+    if (error) return { success: false, error: 'Couldn’t save your Prime status. Please try again later.' };
+    if (data === true) {
+      setPrimeKey(accountKey);
+      return { success: true };
+    }
+    return { success: false, error: 'Your reported daily limit must be more than 5,000 Robux.' };
+  }
 
   useEffect(() => {
     checkSession();
@@ -30,10 +54,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           id: session.user.id,
           email: session.user.email ?? '',
           name: session.user.user_metadata?.name ?? session.user.email?.split('@')[0] ?? 'User',
+          robloxUsername: session.user.user_metadata?.roblox_username,
           createdAt: session.user.created_at,
         });
       } else {
         setUser(null);
+        setPrimeKey(undefined);
         setAccessToken(null);
       }
       setLoading(false);
@@ -65,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           id: user.id,
           email: user.email ?? '',
           name: user.user_metadata?.name ?? user.email?.split('@')[0] ?? 'User',
+          robloxUsername: user.user_metadata?.roblox_username,
           createdAt: user.created_at,
         });
       }
@@ -73,12 +100,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function signup(email: string, password: string, name: string) {
+  async function signup(email: string, password: string, name: string, robloxUsername: string) {
     try {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { name } }
+        options: { data: { name, roblox_username: robloxUsername.trim() } }
       });
 
       if (error) {
@@ -87,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (data.session) {
         setAccessToken(data.session.access_token);
-        setUser({ id: data.user!.id, email: email, name, createdAt: new Date().toISOString() });
+        setUser({ id: data.user!.id, email: email, name, robloxUsername: robloxUsername.trim(), createdAt: new Date().toISOString() });
         return { success: true };
       }
 
@@ -103,11 +130,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function login(email: string, password: string) {
+  async function login(email: string, password: string, robloxUsername: string) {
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) return { success: false, error: error.message };
-      if (data.session) return { success: true };
+      if (data.session) {
+        if (data.user.user_metadata?.roblox_username !== robloxUsername.trim()) {
+          const { error: profileError } = await supabase.auth.updateUser({ data: { roblox_username: robloxUsername.trim() } });
+          if (profileError) {
+            await supabase.auth.signOut();
+            return { success: false, error: 'Couldn’t save your Roblox username. Please try again.' };
+          }
+        }
+        return { success: true };
+      }
       return { success: false, error: 'Login failed' };
     } catch {
       return { success: false, error: 'Network error during login' };
@@ -156,7 +192,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, accessToken, loading, login, signup, verifyOtp, sendForgotOtp, updatePassword, logout }}>
+    <AuthContext.Provider value={{ user, accessToken, loading, login, signup, verifyOtp, sendForgotOtp, updatePassword, logout, primeVerified: Boolean(accountKey && accountKey === primeKey), submitPrime }}>
       {children}
     </AuthContext.Provider>
   );
@@ -171,7 +207,7 @@ export function useAuth(): AuthContextType {
       user: null, accessToken: null, loading: false,
       login: noop, signup: noop, verifyOtp: noop,
       sendForgotOtp: noop, updatePassword: noop,
-      logout: async () => {},
+      logout: async () => {}, primeVerified: false, submitPrime: noop,
     };
   }
   return context;
