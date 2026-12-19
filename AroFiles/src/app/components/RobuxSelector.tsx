@@ -89,25 +89,27 @@ export function RobuxSelector({ onAddToCart, delivery, onDeliveryChange }: Robux
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, type: "spring", stiffness: 100 }}
-        className="max-w-3xl mx-auto"
+        className="mx-auto max-w-3xl lg:max-w-6xl"
       >
-        <div className="rounded-3xl border border-white/10 bg-gradient-to-b from-neutral-900 to-neutral-950 p-4 shadow-lg shadow-black/25 sm:p-8 forced-colors:border-[CanvasText]">
-          <div className="text-center mb-8">
-            <div className="mb-4 inline-flex size-14 items-center justify-center rounded-2xl border border-white/15 bg-neutral-800">
+        <div className="rounded-3xl border border-white/10 bg-gradient-to-b from-neutral-900 to-neutral-950 p-4 shadow-lg shadow-black/25 sm:p-8 lg:p-9 forced-colors:border-[CanvasText]">
+          <div className="mb-9 text-center lg:mb-7 lg:flex lg:items-center lg:gap-4 lg:border-b lg:border-white/10 lg:pb-6 lg:text-left">
+            <div className="mb-4 inline-flex size-14 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-neutral-800 lg:mb-0">
               <CategoryArtwork
                 category="ROBUX"
                 className="size-9 object-contain"
                 fallback={<Coins aria-hidden="true" className="size-7 text-amber-300" />}
               />
             </div>
-            <h1 className="text-3xl font-bold text-white mb-2">{t.selectRobux}</h1>
-            <p className="text-stone-300">{t.selectRobuxSub}</p>
+            <div>
+              <h1 className="mb-2 text-3xl font-bold text-white lg:mb-1">{t.selectRobux}</h1>
+              <p className="text-stone-300">{t.selectRobuxSub}</p>
+            </div>
           </div>
 
-          <div className="space-y-8">
-            <fieldset>
-              <legend className="mb-3 text-sm font-semibold text-stone-100">Who is this Robux order for?</legend>
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+          <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-9 lg:gap-y-5">
+            <fieldset className="min-w-0">
+              <legend className="mb-3.5 text-sm font-semibold text-stone-100">Who is this Robux order for?</legend>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
                 {([{ label: 'For myself', detail: 'Use my Roblox account', icon: User, selected: delivery === 'self', opensDialog: false, action: () => selectDelivery('self') },
                   { label: 'Someone else', detail: 'Send Robux as a gift', icon: Gift, selected: delivery !== 'self', opensDialog: true, action: () => giftDialog.current?.showModal() }]).map(({ label, detail, icon: Icon, selected, opensDialog, action }) => (
                   <button key={label} type="button" aria-pressed={selected} aria-haspopup={opensDialog ? 'dialog' : undefined} onClick={action} className={`group relative flex min-h-28 min-w-0 flex-col items-start gap-2 rounded-2xl border p-3 text-left motion-safe:transition-[translate,scale,border-color,box-shadow,background-color] motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 motion-safe:active:scale-[.98] sm:flex-row sm:items-center sm:gap-3 sm:p-4 ${selected ? 'border-amber-300/65 bg-[#292014] shadow-[inset_0_1px_0_#ffda6533] hover:border-amber-200' : 'border-white/15 bg-neutral-950 hover:border-stone-400 hover:bg-neutral-900'}`}>
@@ -175,12 +177,13 @@ export function RobuxSelector({ onAddToCart, delivery, onDeliveryChange }: Robux
                   </div>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-amber-200/15 bg-neutral-950 px-3 py-2.5 text-sm sm:px-5">
-                <span className="inline-flex items-center gap-2 font-semibold text-stone-200"><Coins aria-hidden="true" className="size-4 shrink-0 text-amber-200" /> Rate</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-amber-200/15 bg-neutral-950 px-3 py-3 text-sm sm:px-5">
+                <span className="font-semibold text-stone-200">Rate</span>
                 <span className="text-stone-300"><strong className="font-semibold text-amber-100 tabular-nums">{currency === 'USD' ? `$${rateUsd}` : `৳${rateBdt}`}</strong> per 1,000 Robux</span>
               </div>
             </div>
 
+            <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-l lg:border-white/10 lg:pl-8">
             {/* Slider */}
             <div>
               <div className="flex justify-between mb-4">
@@ -310,7 +313,7 @@ export function RobuxSelector({ onAddToCart, delivery, onDeliveryChange }: Robux
             </div>
 
             {/* Quick Select */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[500, 1000, 2500, 5000].map((amount) => (
                 <button
                   key={amount}
@@ -349,6 +352,7 @@ export function RobuxSelector({ onAddToCart, delivery, onDeliveryChange }: Robux
               <ShoppingCart aria-hidden="true" className="size-5 shrink-0" />
               {t.addToCart} — {currency === 'USD' ? `$${price.toFixed(2)}` : `৳${price.toLocaleString()}`}
             </motion.button>
+            </div>
           </div>
         </div>
       </motion.div>
