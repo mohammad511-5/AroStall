@@ -9,6 +9,7 @@ interface AuthContextType {
   signup: (email: string, password: string, name: string, robloxUsername: string) => Promise<{ success: boolean; needsConfirmation?: boolean; error?: string }>;
   primeVerified: boolean;
   submitPrime: (limit: number) => Promise<{ success: boolean; error?: string }>;
+  addRobloxUsername: (username: string) => Promise<{ success: boolean; error?: string }>;
   verifyOtp: (email: string, token: string, type: 'signup' | 'recovery') => Promise<{ success: boolean; userId?: string; error?: string }>;
   sendForgotOtp: (email: string) => Promise<{ success: boolean; error?: string }>;
   updatePassword: (password: string, recoveryUserId: string) => Promise<{ success: boolean; error?: string }>;
@@ -34,14 +35,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [accountKey]);
 
   async function submitPrime(limit: number) {
-    if (!accountKey) return { success: false, error: 'Sign in with your Roblox username first.' };
+    if (!accountKey) return { success: false, error: 'Add your Roblox username to your profile before checking Prime eligibility.' };
     const { data, error } = await supabase.rpc('submit_store_prime', { reported_limit: limit });
     if (error) return { success: false, error: 'Couldn’t save your Prime status. Please try again later.' };
     if (data === true) {
       setPrimeKey(accountKey);
       return { success: true };
     }
-    return { success: false, error: 'Your reported daily limit must be more than 5,000 Robux.' };
+    return { success: false, error: 'Your reported daily limit must be at least 5,000 Robux.' };
+  }
+
+  async function addRobloxUsername(value: string) {
+    const username = value.trim();
+    if (!user || user.robloxUsername) return { success: false, error: 'Sign in to an account without a Roblox username first.' };
+    if (!/^[a-z0-9_]{3,20}$/i.test(username)) {
+      return { success: false, error: 'Enter a Roblox username with 3–20 letters, numbers, or underscores.' };
+    }
+    const userId = user.id;
+    try {
+      const { data, error } = await supabase.auth.updateUser({ data: { roblox_username: username } });
+      if (error || data.user?.id !== userId) return { success: false, error: 'Couldn’t save your Roblox username. Please try again.' };
+      setUser(current => current?.id === userId ? { ...current, robloxUsername: username } : current);
+      return { success: true };
+    } catch {
+      return { success: false, error: 'Couldn’t save your Roblox username. Please try again.' };
+    }
   }
 
   useEffect(() => {
@@ -192,7 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, accessToken, loading, login, signup, verifyOtp, sendForgotOtp, updatePassword, logout, primeVerified: Boolean(accountKey && accountKey === primeKey), submitPrime }}>
+    <AuthContext.Provider value={{ user, accessToken, loading, login, signup, verifyOtp, sendForgotOtp, updatePassword, logout, primeVerified: Boolean(accountKey && accountKey === primeKey), submitPrime, addRobloxUsername }}>
       {children}
     </AuthContext.Provider>
   );
@@ -207,7 +225,7 @@ export function useAuth(): AuthContextType {
       user: null, accessToken: null, loading: false,
       login: noop, signup: noop, verifyOtp: noop,
       sendForgotOtp: noop, updatePassword: noop,
-      logout: async () => {}, primeVerified: false, submitPrime: noop,
+      logout: async () => {}, primeVerified: false, submitPrime: noop, addRobloxUsername: noop,
     };
   }
   return context;

@@ -13,16 +13,18 @@ interface AuthModalProps {
   onClose: () => void;
 }
 
-const inputCls = "w-full min-h-12 bg-white/5 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-sm text-white placeholder:text-zinc-400 focus:border-yellow-400 transition-colors";
+const inputBaseCls = "min-h-12 w-full rounded-xl border border-white/20 bg-white/5 py-3 text-white placeholder:text-zinc-400 transition-colors focus:border-yellow-400";
+const inputCls = `${inputBaseCls} pl-11 pr-4 text-sm`;
 
 function RobloxUsernameField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const id = useId();
   return (
-    <label className="block space-y-1.5 text-sm font-medium text-stone-200">
-      Roblox username
-      <input value={value} onChange={event => onChange(event.target.value)} required
+    <div className="grid min-w-0 gap-2">
+      <label htmlFor={id} className="block text-sm font-medium text-stone-200">Roblox username</label>
+      <input id={id} value={value} onChange={event => onChange(event.target.value)} required
         pattern="[A-Za-z0-9_]{3,20}" minLength={3} maxLength={20} autoCapitalize="none" spellCheck={false}
-        className={`${inputCls} pl-4`} placeholder="Your Roblox username" />
-    </label>
+        className={`${inputBaseCls} block min-w-0 px-4 text-base`} placeholder="e.g. CoolPlayer123" />
+    </div>
   );
 }
 const btnPrimary = "w-full min-h-12 bg-gradient-to-r from-yellow-300 to-amber-500 hover:from-yellow-200 hover:to-amber-400 text-black text-sm font-bold py-3 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed";

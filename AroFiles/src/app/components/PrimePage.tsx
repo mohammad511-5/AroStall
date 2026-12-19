@@ -26,7 +26,7 @@ function StepImage({ image, alt, title, width, height }: (typeof steps)[number])
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-bold text-neutral-950 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-200 disabled:cursor-wait disabled:opacity-70';
 
 export function PrimePage() {
-  const { onLogin, onRobux } = useOutletContext<{ onLogin: () => void; onRobux: () => void }>();
+  const { onLogin, onRobux, onProfile } = useOutletContext<{ onLogin: () => void; onRobux: () => void; onProfile: () => void }>();
   const { user, loading, primeVerified, submitPrime } = useAuth();
   const reducedMotion = useReducedMotion();
   const main = useRef<HTMLElement>(null);
@@ -48,8 +48,8 @@ export function PrimePage() {
       return;
     }
     const value = Number(amount.replace(/,/g, ''));
-    if (value <= 5000 || value > 2147483647) {
-      setMessage(value <= 5000 ? 'Prime not approved. Your daily limit must be more than 5,000 Robux.' : 'Enter a valid Robux daily limit.');
+    if (value < 5000 || value > 2147483647) {
+      setMessage(value < 5000 ? 'Prime not approved. Your daily limit must be at least 5,000 Robux.' : 'Enter a valid Robux daily limit.');
       return;
     }
     setSending(true);
@@ -97,18 +97,24 @@ export function PrimePage() {
             <button type="button" onClick={onRobux} className={`${action} w-full`}>Shop Robux <ArrowRight aria-hidden="true" className="size-4" /></button>
           </motion.div>
         ) : loading ? <p role="status" className="text-sm text-stone-200">Checking sign-in…</p>
-          : !user?.robloxUsername ? (
+          : !user ? (
             <div className="space-y-3">
-              <p className="text-sm text-stone-200">Sign in with your Roblox username to submit your daily limit.</p>
+              <p className="text-sm text-stone-200">Log in to submit your daily limit.</p>
               <button type="button" className={action} onClick={onLogin}>Log in to verify</button>
+            </div>
+          ) : !user.robloxUsername ? (
+            <div className="space-y-3">
+              <h2 className="text-xl font-bold text-[#fff4dc]">Add your Roblox username</h2>
+              <p className="text-sm text-stone-200">You need to add a Roblox username to your profile before you can check Prime eligibility.</p>
+              <button type="button" className={action} onClick={onProfile}>Add Roblox username in profile <ArrowRight aria-hidden="true" className="size-4 shrink-0" /></button>
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-3" aria-busy={sending}>
               <h2 className="text-xl font-bold text-[#fff4dc]">Check your eligibility</h2>
               <label htmlFor="prime-daily-limit" className="block text-sm font-semibold text-stone-100 [overflow-wrap:anywhere]">Daily Robux transfer limit for @{user.robloxUsername}</label>
-              <p id="prime-limit-help" className="text-sm text-stone-300">Enter the daily limit, not the monthly limit. It must be more than 5,000.</p>
+              <p id="prime-limit-help" className="text-sm text-stone-300">Enter the daily limit, not the monthly limit. A limit of 5,000 Robux or higher qualifies.</p>
               <input id="prime-daily-limit" aria-describedby="prime-limit-help" inputMode="numeric" required maxLength={14} value={amount}
-                onChange={event => { setAmount(event.target.value); setMessage(''); }} placeholder="e.g. 10,000"
+                onChange={event => { setAmount(event.target.value); setMessage(''); }} placeholder="e.g. 5,000"
                 className="min-h-12 w-full rounded-xl border border-white/20 bg-neutral-950 px-4 text-base text-white placeholder:text-stone-400 focus-visible:outline-2 focus-visible:outline-amber-200" />
               <AnimatePresence initial={false}>
                 {message && <motion.p role="alert" initial={reducedMotion ? false : { opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex items-start gap-2 rounded-xl border border-red-300/25 bg-[#301b1a] p-3 text-sm text-red-100"><CircleAlert aria-hidden="true" className="size-4 shrink-0" />{message}</motion.p>}

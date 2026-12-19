@@ -296,7 +296,7 @@ function AppContent() {
         </motion.div>
       )}
 
-      {isStandalonePage ? <Outlet context={{ onLogin: () => setIsAuthModalOpen(true), onRobux: () => handleCategoryChange('ROBUX') }} /> : <AnimatePresence initial={false} mode="wait">
+      {isStandalonePage ? <Outlet context={{ onLogin: () => setIsAuthModalOpen(true), onRobux: () => handleCategoryChange('ROBUX'), onProfile: () => setIsDashboardOpen(true) }} /> : <AnimatePresence initial={false} mode="wait">
         {!showShop ? (
           <motion.main
             key="hero"

@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { X, User, LogOut, Package, Clock, CheckCircle, Truck, ArrowRight, ShieldCheck } from 'lucide-react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { X, User, LogOut, Package, Clock, CheckCircle, Truck, ArrowRight, ShieldCheck, UserPlus } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Link } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
@@ -24,11 +24,38 @@ interface UserDashboardProps {
 }
 
 export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
-  const { user, logout, accessToken, primeVerified } = useAuth();
+  const { user, logout, accessToken, primeVerified, addRobloxUsername } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const verifyLink = useRef<HTMLAnchorElement>(null);
+  const [editingRoblox, setEditingRoblox] = useState(false);
+  const [username, setUsername] = useState('');
+  const [savingUsername, setSavingUsername] = useState(false);
+  const [usernameError, setUsernameError] = useState('');
+
+  useEffect(() => {
+    if (!isOpen || (editingRoblox && user?.robloxUsername)) {
+      if (isOpen) verifyLink.current?.focus();
+      setEditingRoblox(false);
+      setUsername('');
+      setUsernameError('');
+    }
+  }, [isOpen, editingRoblox, user?.robloxUsername]);
+
+  async function saveUsername(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (savingUsername) return;
+    setSavingUsername(true);
+    setUsernameError('');
+    try {
+      const result = await addRobloxUsername(username);
+      if (!result.success) setUsernameError(result.error ?? 'Couldn’t save your Roblox username.');
+    } finally {
+      setSavingUsername(false);
+    }
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -118,7 +145,7 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
             <div className="grid gap-4 rounded-xl border border-white/10 bg-neutral-950/60 p-4 sm:grid-cols-2">
               <div>
                 <p className="text-sm text-stone-300">Roblox username</p>
-                <p className="break-all font-semibold text-white">{user?.robloxUsername ? `@${user.robloxUsername}` : 'Not set'}</p>
+                <p role="status" className="break-all font-semibold text-white">{user?.robloxUsername ? `@${user.robloxUsername}` : 'Not set'}</p>
               </div>
               <div>
                 <p className="text-sm text-stone-300">{ t.email }</p>
@@ -138,8 +165,23 @@ export function UserDashboard({ isOpen, onClose }: UserDashboardProps) {
               </div>
             </div>
 
+            {user && !user.robloxUsername && editingRoblox && (
+              <form onSubmit={saveUsername} className="mt-4 space-y-3 rounded-xl border border-amber-200/20 bg-neutral-950/60 p-4" aria-busy={savingUsername}>
+                <label htmlFor="dashboard-roblox-username" className="block text-sm font-semibold text-stone-100">Roblox username</label>
+                <p id="dashboard-roblox-help" className="text-sm text-stone-300">Enter your Roblox username, not your display name.</p>
+                <input autoFocus id="dashboard-roblox-username" autoCapitalize="none" spellCheck={false} required maxLength={20}
+                  aria-describedby={usernameError ? 'dashboard-roblox-help dashboard-roblox-error' : 'dashboard-roblox-help'}
+                  aria-invalid={!!usernameError} value={username} onChange={event => { setUsername(event.target.value); setUsernameError(''); }}
+                  className="min-h-12 w-full rounded-xl border border-white/25 bg-neutral-950 px-3 text-base text-white placeholder:text-stone-400" placeholder="e.g. CoolPlayer123" />
+                {usernameError && <p id="dashboard-roblox-error" role="alert" className="text-sm text-red-200">{usernameError}</p>}
+                <button type="submit" disabled={savingUsername} className="min-h-11 rounded-xl bg-amber-300 px-4 text-sm font-bold text-neutral-950 hover:bg-amber-200 disabled:cursor-wait disabled:bg-amber-200">{savingUsername ? 'Saving…' : 'Save Roblox username'}</button>
+              </form>
+            )}
             <div className="mt-5 flex flex-wrap items-center gap-2">
-            {!primeVerified && <Link to="/prime" onClick={onClose} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-bold text-neutral-950 hover:bg-amber-200">
+            {user && !user.robloxUsername && !editingRoblox && <button type="button" onClick={() => setEditingRoblox(true)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-bold text-neutral-950 hover:bg-amber-200">
+              <UserPlus aria-hidden="true" className="size-4" /> Add Roblox username
+            </button>}
+            {!primeVerified && user?.robloxUsername && <Link ref={verifyLink} to="/prime" onClick={onClose} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-bold text-neutral-950 hover:bg-amber-200">
               Verify account <ArrowRight aria-hidden="true" className="size-4" />
             </Link>}
             <button
